@@ -5,8 +5,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('trips', '0002_itinerary_proposals'),
-    ]
+    ("accounts", "0001_initial"),
+]
 
     operations = [
         migrations.CreateModel(
