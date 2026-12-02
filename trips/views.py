@@ -173,9 +173,7 @@ def trip_respond(request, pk):
     """
     trip = _get_member_trip(request, pk)
     membership = get_object_or_404(Membership, trip=trip, user=request.user)
-    form = RespondForm(
-        request.POST if request.method == "POST" else None, membership=membership
-    )
+       form = RespondForm(request.POST if request.method == "POST" else None, membership=membership)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Your response is saved. You can change it any time.")
