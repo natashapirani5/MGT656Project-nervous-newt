@@ -72,7 +72,7 @@ live updates with htmx. Each section is filled in when the item ships.
   `trips/views.py` (`ai_generate`), `trips/models.py` (`ItineraryItem.source`,
   `AIGeneration`), `trips/migrations/0003_ai_itinerary.py`, `templates/trips/detail.html`,
   `trips/tests/test_ai_itinerary.py`
-- **PRs:** TODO(team): link the #20 PR once it's open
+- **PRs:** [#48](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/48)
 - **See it working:** log in as `admin@example.com` on staging, open the Montreal trip,
   and click **Generate itinerary with AI**. Suggestions appear with a yellow "proposed"
   badge and "Suggested by AI"; approve or reject them. The counter next to the button
