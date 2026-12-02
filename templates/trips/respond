@@ -1,0 +1,38 @@
+{% extends "base.html" %} {% load friend_tags %} {% block title %}Respond: {{ trip.destination }}{% endblock %} {% block content %}
+← Back to {{ trip.destination }}
+{% if form.asks_rsvp %}Can you come to {{ trip.destination }}?{% else %}Your availability for {{ trip.destination }}{% endif %}
+{% if trip.start_date %}{{ trip.start_date|date:"M j" }}–{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %} · Organized by {{ trip.organizer|traveler_name }}
+
+{% csrf_token %} {% if form.non_field_errors %}
+{{ form.non_field_errors|join:" " }}
+{% endif %} {% if form.asks_rsvp %}
+{{ form.rsvp.label }}
+{% for value, label in form.fields.rsvp.choices %}  {{ label }} {% endfor %}
+{% for error in form.rsvp.errors %}
+{{ error }}
+{% endfor %}
+{{ form.rsvp_condition.label }} {{ form.rsvp_condition }}
+{{ form.rsvp_condition.help_text }}
+{% for error in form.rsvp_condition.errors %}
+{{ error }}
+{% endfor %}
+{% endif %}
+Which days work for you?
+The organizer uses this to see when most people can come.
+
+{% if form.days %}
+{% for day, field in form.day_fields %}
+{{ day|date:"D, M j" }}
+ Available  Not available
+{% for error in field.errors %}
+{{ error }}
+{% endfor %}
+{% endfor %}
+{% else %}
+The organizer hasn't set the trip dates yet. You can mark which days work once they do.
+
+{% endif %}
+{% if form.asks_rsvp or form.days %}
+Save my response Cancel
+{% endif %}
+{% endblock %}
