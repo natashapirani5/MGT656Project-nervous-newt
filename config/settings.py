@@ -126,6 +126,8 @@ if ON_RENDER:
 # AI (used from Sprint 2 on). Server-side only; never sent to the browser.
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-4o-mini")
+# Successful AI itinerary generations each user may make per day (resets at local midnight).
+AI_DAILY_GENERATION_LIMIT = int(os.environ.get("AI_DAILY_GENERATION_LIMIT", "5"))
 
 # Logs to stdout/stderr.
 LOGGING = {

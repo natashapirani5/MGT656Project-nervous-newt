@@ -40,7 +40,43 @@ live updates with htmx. Each section is filled in when the item ships.
   requests, and the `test` check is a required status check (enabled Nov 18), so a PR with
   failing tests or lint can't merge.
 
-## 2. Structured LLM output + per-user AI limit (planned)
+## 2. Structured LLM output + per-user AI limit (Sprint 3)
+
+- **What:** on a trip page, the organizer clicks **Generate itinerary with AI**. The server
+  sends OpenRouter the trip's destination, dates, budget, and description, plus each
+  member's interests and trip preferences (members who RSVP'd No are left out; names and
+  emails are never sent). OpenRouter is asked for JSON in a fixed format (a JSON schema in
+  `response_format`), and every item is checked with a Pydantic model (date, time, title,
+  location, notes). Valid items dated inside the trip become **proposed** itinerary items
+  marked "Suggested by AI", so the organizer approves or rejects them like any other
+  suggestion. The model is set by `OPENROUTER_MODEL` (default `openai/gpt-4o-mini`).
+- **Failure handling:** each request has a 30-second timeout. Timeouts, connection
+  errors, error responses, and unusable answers (not JSON, wrong shape, or no valid items
+  inside the trip dates) are retried once. If the retry also fails, the page shows "We
+  couldn't generate an itinerary right now. Please try again later." and nothing is saved:
+  items are only written, in one transaction, after a fully checked answer. A missing
+  `OPENROUTER_API_KEY` fails the same way without calling the service. Failures are logged
+  to stdout without the key. Gunicorn's worker timeout is 90 seconds (`render.yaml`) so a
+  timeout plus a retry can finish.
+- **Daily limit:** each user can make 5 successful generations per day
+  (`AI_DAILY_GENERATION_LIMIT` in `config/settings.py`, overridable by environment
+  variable). Each success is stored as an `AIGeneration` row, so the count survives
+  restarts and redeploys. Failed attempts don't count. The day resets at midnight Eastern
+  time. At the limit the button is disabled and the page says when it resets; the server
+  also refuses the request. The button is also disabled until the trip has start and end
+  dates.
+- **Security:** the key is read from the `OPENROUTER_API_KEY` environment variable (set in
+  Render's Environment tab for staging and production), used only in the server-side
+  request, and never rendered or committed.
+- **Files:** `trips/ai.py` (prompt, OpenRouter call, Pydantic checks, retry, daily usage),
+  `trips/views.py` (`ai_generate`), `trips/models.py` (`ItineraryItem.source`,
+  `AIGeneration`), `trips/migrations/0003_ai_itinerary.py`, `templates/trips/detail.html`,
+  `trips/tests/test_ai_itinerary.py`
+- **PRs:** TODO(team): link the #20 PR once it's open
+- **See it working:** log in as `admin@example.com` on staging, open the Montreal trip,
+  and click **Generate itinerary with AI**. Suggestions appear with a yellow "proposed"
+  badge and "Suggested by AI"; approve or reject them. The counter next to the button
+  shows how many generations are left today.
 
 ## 3. Live updates with htmx (planned)
 
@@ -48,7 +84,13 @@ live updates with htmx. Each section is filled in when the item ships.
 
 - Django `TestCase` tests per app: views (incl. permissions), forms, management commands.
 - A/B page: every case required by the spec (`abtest/tests/test_abtest.py`).
-- External services (OpenRouter) will be mocked; tests run with no network and no keys.
+- AI itinerary (`trips/tests/test_ai_itinerary.py`): `httpx.post` is replaced with a fake
+  in every test (an unmocked call fails the test), so tests never reach OpenRouter and need
+  no key. They cover success, the request format, the prompt contents, dropping items
+  outside the trip dates and malformed items, retry then success, timeouts, the service
+  being down, error responses, unusable answers, a missing key, no partial saves,
+  permissions, and the daily limit (including the reset and that failures don't count).
+- Not tested: the real model's answer quality, which we check by hand on staging.
 - Not yet tested: browser-level behavior (no Playwright yet).
 
 ![Events tab – view 1](sprints/img/Issue40proof1.png)

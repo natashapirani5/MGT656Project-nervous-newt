@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from friends.models import friends_of
 from friends.templatetags.friend_tags import traveler_name
 
+from . import ai
 from .forms import (
     WISHLIST_DATALIST_ID,
     InviteForm,
@@ -18,7 +19,7 @@ from .forms import (
     TripForm,
     wishlist_destinations,
 )
-from .models import ItineraryItem, Membership, Trip
+from .models import AIGeneration, ItineraryItem, Membership, Trip
 
 
 def _get_member_trip(request, pk):
@@ -88,9 +89,12 @@ def trip_detail(request, pk):
     pending_by_target = {}
     for item in items:
         # The suggester's account may have been deleted (proposed_by is then empty).
-        item.suggested_by = (
-            traveler_name(item.proposed_by) if item.proposed_by else "a former member"
-        )
+        if item.source == ItineraryItem.Source.AI:
+            item.suggested_by = "AI"
+        else:
+            item.suggested_by = (
+                traveler_name(item.proposed_by) if item.proposed_by else "a former member"
+            )
         if item.kind != ItineraryItem.Kind.ADD and item.is_proposal:
             pending_by_target.setdefault(item.target_id, []).append(item)
     days = {}
@@ -107,6 +111,8 @@ def trip_detail(request, pk):
         "is_organizer": is_organizer,
     }
     if is_organizer:
+        context["ai_usage"] = ai.daily_usage(request.user)
+        context["ai_needs_dates"] = not (trip.start_date and trip.end_date)
         context["invitable"] = (
             friends_of(request.user)
             .exclude(trip_memberships__trip=trip)
@@ -440,4 +446,53 @@ def trip_invite(request, pk):
         messages.success(request, f"Invited {', '.join(invited)}.")
     else:
         messages.info(request, "Everyone you picked is already on this trip.")
+    return redirect("trip_detail", pk=trip.pk)
+
+
+@login_required
+@require_POST
+def ai_generate(request, pk):
+    """The organizer asks the AI for a draft itinerary; items arrive as proposals (#20)."""
+    trip = _get_organizer_trip(request, pk, "generate an itinerary with AI")
+    if not (trip.start_date and trip.end_date):
+        messages.error(
+            request, "Add the trip's start and end dates before generating an itinerary."
+        )
+        return redirect("trip_detail", pk=trip.pk)
+    usage = ai.daily_usage(request.user)
+    if usage.reached:
+        messages.error(
+            request,
+            f"You've used all {usage.limit} AI itineraries for today. "
+            "You can generate again after midnight (Eastern time).",
+        )
+        return redirect("trip_detail", pk=trip.pk)
+
+    try:
+        suggestions = ai.generate_itinerary(trip)
+    except ai.AIItineraryError:
+        messages.error(request, ai.FRIENDLY_ERROR)
+        return redirect("trip_detail", pk=trip.pk)
+
+    with transaction.atomic():
+        ItineraryItem.objects.bulk_create(
+            ItineraryItem(
+                trip=trip,
+                title=suggestion.title,
+                date=suggestion.date,
+                time=suggestion.time,
+                location=suggestion.location,
+                notes=suggestion.notes,
+                kind=ItineraryItem.Kind.ADD,
+                status=ItineraryItem.Status.PROPOSED,
+                source=ItineraryItem.Source.AI,
+            )
+            for suggestion in suggestions
+        )
+        AIGeneration.objects.create(user=request.user, trip=trip, item_count=len(suggestions))
+    messages.success(
+        request,
+        f"The AI suggested {len(suggestions)} item{'s' if len(suggestions) != 1 else ''}. "
+        "Approve the ones you want; they're marked proposed below.",
+    )
     return redirect("trip_detail", pk=trip.pk)
