@@ -1,83 +1,167 @@
-{% extends "base.html" %} {% load friend_tags %} {% block title %}{{ trip.destination }}{% endblock %} {% block content %}
-{{ trip.destination }}
-{% if is_organizer %}Edit trip{% endif %}
-{% if trip.start_date %}{{ trip.start_date|date:"M j" }}–{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %} {% if trip.budget %} · Budget ${{ trip.budget|floatformat:0 }}{% endif %} · Organized by {{ trip.organizer|traveler_name }} {% if is_organizer %} · You're the organizer{% endif %}
-
-{{ trip.description }}
-
+{% extends "base.html" %}
+{% load friend_tags %}
+{% block title %}{{ trip.destination }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <h1 class="h3 mb-0">{{ trip.destination }}</h1>
+  {% if is_organizer %}<a class="btn btn-outline-primary btn-sm" href="{% url 'trip_edit' trip.pk %}">Edit trip</a>{% endif %}
+</div>
+<p class="text-muted">
+  {% if trip.start_date %}{{ trip.start_date|date:"M j" }}&ndash;{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %}
+  {% if trip.budget %} &middot; Budget ${{ trip.budget|floatformat:0 }}{% endif %}
+  &middot; Organized by {{ trip.organizer|traveler_name }}
+  {% if is_organizer %} &middot; <span class="badge text-bg-primary">You're the organizer</span>{% endif %}
+</p>
+<p>{{ trip.description }}</p>
 {% if not is_organizer and my_membership.rsvp == "pending" %}
-{{ trip.organizer|traveler_name }} invited you. Let the group know if you're coming and which days work. Respond to invite
+<div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>{{ trip.organizer|traveler_name }} invited you. Let the group know if you're coming and which days work.</span>
+  <a class="btn btn-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">Respond to invite</a>
+</div>
 {% endif %}
-Itinerary
-{% if is_organizer %}Add item {% else %}Suggest an item{% endif %}
-{% if is_organizer and pending_count %}
-{{ pending_count }} suggestion{{ pending_count|pluralize }} waiting for your review. Look for the yellow proposed badges below.
-{% endif %} {% for day, items in days %}
-{{ day|date:"l, M j" }}
-{% for item in items %}
-{{ item.time|time:"g:i A"|default:"â€”" }} {{ item.title }} {% if item.location %} · {{ item.location }}{% endif %} {% if item.is_proposal %}proposed{% endif %} {% if item.notes %}
-{{ item.notes }}
-{% endif %} {% if item.is_proposal %}
-Suggested by {{ item.suggested_by }}{% if not is_organizer %} · Waiting for the organizer to approve{% endif %}
-{% endif %} {% for change in item.pending_changes %}
-proposed {% if change.kind == "remove" %} Remove this item, suggested by {{ change.suggested_by }}{% if change.notes %}: â€œ{{ change.notes }}â€{% endif %} {% else %} Change suggested by {{ change.suggested_by }}:
-{% for label, old, new in change.changes %}
-{{ label }}: {{ old }} → {{ new }}
-{% endfor %}
-{% endif %} {% if is_organizer %} {% include "trips/_review_buttons.html" with proposal=change %} {% else %}
-Waiting for the organizer to approve
-{% endif %} {% if not is_organizer and change.proposed_by_id == user.id %}
-{% csrf_token %} Withdraw my suggestion
-{% endif %}
-{% endfor %} {% if is_organizer and item.is_proposal %} {% include "trips/_review_buttons.html" with proposal=item %} {% endif %}
-{% if is_organizer %} Edit {% if not item.is_proposal %}Remove{% endif %} {% elif not item.is_proposal %} Suggest a change Suggest removing {% elif item.proposed_by_id == user.id %}
-{% csrf_token %} Withdraw my suggestion
-{% endif %}
-{% endfor %}
-{% empty %}
-No itinerary items yet.
-
-{% endfor %}
-Your response
-{% if not is_organizer %}
-RSVP: {{ my_membership.get_rsvp_display }}
-
-{% if my_membership.rsvp_condition %}
-Your condition: {{ my_membership.rsvp_condition }}
-
-{% endif %} {% endif %} {% if availability %}
-You're available {{ my_available_days }} of {{ availability|length }} day{{ availability|length|pluralize }}.
-
-{% endif %} {% if is_organizer %}Mark my availability{% elif my_membership.rsvp == 'pending' %}Respond to invite{% else %}Change my response{% endif %}
-Who's going
-{% for m in memberships %}
-{{ m.user|traveler_name }}
-{{ m.get_role_display }}{% if m.rsvp_condition %} · {{ m.rsvp_condition }}{% endif %}
-{{ m.get_rsvp_display }}
-{% endfor %}
-Which days work
-{% if availability %}
-How many of the {{ memberships|length }} people on this trip can make each day.
-
-{% else %}
-Once the trip has dates, everyone can mark which days work for them.
-
-{% endif %}
-{% if availability %}
-{% for d in availability %}
-{{ d.date|date:"D, M j" }}{% if d.is_best %} most available{% endif %} {{ d.available_count }} of {{ d.total }} available
-{% if d.available %}Can make it: {{ d.available|join:", " }}{% endif %} {% if d.unavailable %}{% if d.available %} · {% endif %}Can't: {{ d.unavailable|join:", " }}{% endif %} {% if d.unanswered_count %}{% if d.available or d.unavailable %} · {% endif %}{{ d.unanswered_count }} haven't said{% endif %}
-{% endfor %}
-{% endif %}
-{% if is_organizer %}
-Invite friends
-{% if invitable %}
-{% csrf_token %} {% for friend in invitable %}
- {{ friend|traveler_name }}{% with city=friend|home_city %}{% if city %} · {{ city }}{% endif %}{% endwith %}
-{% endfor %} Send invites
-{% else %}
-All your friends are already on this trip. Find more friends.
-
-{% endif %}
-{% endif %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <h2 class="h5 mb-0">Itinerary</h2>
+      {% if is_organizer %}<a class="btn btn-primary btn-sm" href="{% url 'item_add' trip.pk %}">Add item</a>
+      {% else %}<a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}">Suggest an item</a>{% endif %}
+    </div>
+    {% if is_organizer and pending_count %}
+    <div class="alert alert-warning py-2">
+      {{ pending_count }} suggestion{{ pending_count|pluralize }} waiting for your review. Look for the yellow <span class="badge text-bg-warning">proposed</span> badges below.
+    </div>
+    {% endif %}
+    {% for day, items in days %}
+      <div class="card mb-3 shadow-sm">
+        <div class="card-header fw-semibold">{{ day|date:"l, M j" }}</div>
+        <ul class="list-group list-group-flush">
+          {% for item in items %}
+          <li class="list-group-item">
+            <span class="text-muted me-2">{{ item.time|time:"g:i A"|default:"—" }}</span>
+            <strong>{{ item.title }}</strong>
+            {% if item.location %}<span class="text-muted"> &middot; {{ item.location }}</span>{% endif %}
+            {% if item.is_proposal %}<span class="badge text-bg-warning ms-1">proposed</span>{% endif %}
+            {% if item.notes %}<div class="small">{{ item.notes }}</div>{% endif %}
+            {% if item.is_proposal %}<div class="small text-muted">Suggested by {{ item.suggested_by }}{% if not is_organizer %} &middot; <span class="fst-italic">Waiting for the organizer to approve</span>{% endif %}</div>{% endif %}
+            {% for change in item.pending_changes %}
+            <div class="small border-start border-3 border-warning ps-2 mt-2">
+              <span class="badge text-bg-warning">proposed</span>
+              {% if change.kind == "remove" %}
+                <strong>Remove this item</strong>, suggested by {{ change.suggested_by }}{% if change.notes %}: “{{ change.notes }}”{% endif %}
+              {% else %}
+                <strong>Change</strong> suggested by {{ change.suggested_by }}:
+                <ul class="mb-0 ps-3">
+                  {% for label, old, new in change.changes %}<li>{{ label }}: <s class="text-muted">{{ old }}</s> &rarr; {{ new }}</li>{% endfor %}
+                </ul>
+              {% endif %}
+              {% if is_organizer %}
+                {% include "trips/_review_buttons.html" with proposal=change %}
+              {% else %}
+              <div class="text-muted fst-italic">Waiting for the organizer to approve</div>
+              {% endif %}
+              {% if not is_organizer and change.proposed_by_id == user.id %}
+              <form method="post" action="{% url 'proposal_withdraw' trip.pk change.pk %}">{% csrf_token %}
+                <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
+              </form>
+              {% endif %}
+            </div>
+            {% endfor %}
+            {% if is_organizer and item.is_proposal %}
+              {% include "trips/_review_buttons.html" with proposal=item %}
+            {% endif %}
+            <div class="mt-1 d-flex flex-wrap gap-2">
+            {% if is_organizer %}
+              <a class="btn btn-link btn-sm p-0" href="{% url 'item_edit' trip.pk item.pk %}">Edit</a>
+              {% if not item.is_proposal %}<a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'item_delete' trip.pk item.pk %}">Remove</a>{% endif %}
+            {% elif not item.is_proposal %}
+              <a class="btn btn-link btn-sm p-0" href="{% url 'propose_edit' trip.pk item.pk %}">Suggest a change</a>
+              <a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'propose_remove' trip.pk item.pk %}">Suggest removing</a>
+            {% elif item.proposed_by_id == user.id %}
+              <form method="post" action="{% url 'proposal_withdraw' trip.pk item.pk %}">{% csrf_token %}
+                <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
+              </form>
+            {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% empty %}
+      <p class="text-muted">No itinerary items yet.</p>
+    {% endfor %}
+  </div>
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6">Your response</h2>
+      {% if not is_organizer %}
+      <p class="small mb-1">RSVP: <span class="badge text-bg-secondary">{{ my_membership.get_rsvp_display }}</span></p>
+      {% if my_membership.rsvp_condition %}
+      <p class="small mb-1">Your condition: {{ my_membership.rsvp_condition }}</p>
+      {% endif %}
+      {% endif %}
+      {% if availability %}
+      <p class="small mb-2">You're available {{ my_available_days }} of {{ availability|length }} day{{ availability|length|pluralize }}.</p>
+      {% endif %}
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">{% if is_organizer %}Mark my availability{% elif my_membership.rsvp == 'pending' %}Respond to invite{% else %}Change my response{% endif %}</a>
+    </div></div>
+    <h2 class="h5">Who's going</h2>
+    <ul class="list-group shadow-sm">
+      {% for m in memberships %}
+      <li class="list-group-item d-flex justify-content-between align-items-start">
+        <div>
+          {{ m.user|traveler_name }}
+          <div class="small text-muted">{{ m.get_role_display }}{% if m.rsvp_condition %} &middot; {{ m.rsvp_condition }}{% endif %}</div>
+        </div>
+        <span class="badge text-bg-secondary">{{ m.get_rsvp_display }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="card shadow-sm mt-3"><div class="card-body">
+      <h2 class="h6">Which days work</h2>
+      {% if availability %}
+      <p class="small text-muted">How many of the {{ memberships|length }} people on this trip can make each day.</p>
+      <ul class="list-group list-group-flush">
+        {% for d in availability %}
+        <li class="list-group-item px-0">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <span>{{ d.date|date:"D, M j" }}{% if d.is_best %} <span class="badge text-bg-success">most available</span>{% endif %}</span>
+            <span class="small">{{ d.available_count }} of {{ d.total }} available</span>
+          </div>
+          <div class="progress my-1" role="progressbar" aria-label="{{ d.date|date:'D, M j' }} availability" aria-valuenow="{{ d.percent }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+            <div class="progress-bar bg-success" style="width: {{ d.percent }}%"></div>
+          </div>
+          <div class="small text-muted">
+            {% if d.available %}Can make it: {{ d.available|join:", " }}{% endif %}
+            {% if d.unavailable %}{% if d.available %} &middot; {% endif %}Can't: {{ d.unavailable|join:", " }}{% endif %}
+            {% if d.unanswered_count %}{% if d.available or d.unavailable %} &middot; {% endif %}{{ d.unanswered_count }} haven't said{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="small text-muted mb-0">Once the trip has dates, everyone can mark which days work for them.</p>
+      {% endif %}
+    </div></div>
+    {% if is_organizer %}
+    <div class="card shadow-sm mt-3"><div class="card-body">
+      <h2 class="h6">Invite friends</h2>
+      {% if invitable %}
+      <form method="post" action="{% url 'trip_invite' trip.pk %}">{% csrf_token %}
+        {% for friend in invitable %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="friends" value="{{ friend.pk }}" id="invite-{{ friend.pk }}">
+          <label class="form-check-label" for="invite-{{ friend.pk }}">
+            {{ friend|traveler_name }}{% with city=friend|home_city %}{% if city %} <span class="text-muted small">&middot; {{ city }}</span>{% endif %}{% endwith %}
+          </label>
+        </div>
+        {% endfor %}
+        <button class="btn btn-primary btn-sm mt-2" type="submit">Send invites</button>
+      </form>
+      {% else %}
+      <p class="small text-muted mb-0">All your friends are already on this trip. <a href="{% url 'friends' %}">Find more friends</a>.</p>
+      {% endif %}
+    </div></div>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}
