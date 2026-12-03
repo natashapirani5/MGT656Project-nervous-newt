@@ -36,7 +36,8 @@ approve or reject them right away. Running seed twice still creates no duplicate
 
 
 **Respond to an invite: availability and RSVP** ([#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16), closed), built by
-vicschen in [#49](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/49):
+vicschen in [#49](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/49): Merged and live on staging; production gets it in the
+first Sprint 4 release.
 
 - **Invitees:** a "Respond to invite" prompt on the trip page and dashboard. They answer yes,
   no, or maybe (with an optional condition) and mark which trip days they're available.
@@ -71,8 +72,8 @@ Checked on Dec 2, 2026:
 - [x] as `admin@example.com`, add an item and approve a suggestion on the Montreal
   trip; as `member@example.com`, suggest a change
 - [x] The RSVP page (`/trips/<id>/respond/`) exists on staging
-- [ ] TODO(team): production redeployed with #49 (Manual Deploy in Render), then the RSVP
-  page checked there too
+- Not yet on production: RSVP (#49) is merged and live on staging, but production hasn't
+  been redeployed since the merge. Promoting it is the first Sprint 4 task (see below).
 
 
 
@@ -86,6 +87,9 @@ The agent was able to successfully review the objectives of each sprint and conf
 - **Moved to Sprint 4 (unfinished, not deleted):**
   [#20 Generate an itinerary with AI](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20) with [#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29),
   [#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31) (PR #48 closed unmerged)
+- **Release to production (first Sprint 4 task):** Manual Deploy of production in Render so
+  RSVP ([#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16), PR #49) is live there, then check `/trips/<id>/respond/` as
+  `member@example.com`.
 - **Done this sprint:** [#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16) (RSVP), [#17](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/17) and
   [#26](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/26)–[#28](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/28) (itinerary)
 - **Already planned for Sprint 4:** [#18 Dashboard: see what needs my attention](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/18),
