@@ -33,27 +33,25 @@ the trip get 404.
 approve or reject them right away. Running seed twice still creates no duplicates.
 - **Database:** migration `trips/0002_itinerary_proposals`.
 
-
-
 **Respond to an invite: availability and RSVP** ([#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16), closed), built by
 vicschen in [#49](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/49): Merged and live on staging; production gets it in the
 first Sprint 4 release.
 
 - **Invitees:** a "Respond to invite" prompt on the trip page and dashboard. They answer yes,
-  no, or maybe (with an optional condition) and mark which trip days they're available.
+no, or maybe (with an optional condition) and mark which trip days they're available.
 - **Group view:** "Who's going" shows each member's RSVP, and "Which days work" shows how
-  many people can make each day of the trip.
+many people can make each day of the trip.
 - **Seed data:** both grader accounts have availability on the seeded trip (the participant
-  can't make the last day), so the per-day counts show right away.
+can't make the last day), so the per-day counts show right away.
 - **Database:** migration `trips/0003_availability`.
 
 ## Not finished this sprint
 
 - [#48 Generate an itinerary with AI](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/48) (bekluoo; for [#20](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20),
-  [#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29), [#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31)) was closed without
-  merging on Dec 2. The AI itinerary moves to Sprint 4 (see below). When it comes back, its
-  migration must follow `trips/0003_availability`, and `OPENROUTER_API_KEY` must be set in
-  Render for staging and production.
+[#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29), [#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31)) was closed without
+merging on Dec 2. The AI itinerary moves to Sprint 4 (see below). When it comes back, its
+migration must follow `trips/0003_availability`, and `OPENROUTER_API_KEY` must be set in
+Render for staging and production.
 
 ## What works on staging and production now
 
@@ -72,26 +70,25 @@ Checked on Dec 2, 2026:
 - [x] as `admin@example.com`, add an item and approve a suggestion on the Montreal
   trip; as `member@example.com`, suggest a change
 - [x] The RSVP page (`/trips/<id>/respond/`) exists on staging
+
 - Not yet on production: RSVP (#49) is merged and live on staging, but production hasn't
-  been redeployed since the merge. Promoting it is the first Sprint 4 task (see below).
-
-
+been redeployed since the merge. Promoting it is the first Sprint 4 task (see below).
 
 ## Working with agents
 
-The agent was able to successfully review the objectives of each sprint and confirm whether the objectives were complete prior to report generation. The agent was able to identify failed tests and unmerged branches, and flag these prior to report generation and submission, and it was also able to recommend fixes for the failures. Based on this, we were able to understand the team's bandwidth and determine whether issue #49 should be moved to Sprint #4. 
+The agent was able to successfully review the objectives of each sprint and confirm whether the objectives were complete prior to report generation. The agent was able to identify failed tests and unmerged branches, and flag these prior to report generation and submission, and it was also able to recommend fixes for the failures. Based on this, we were able to understand the team's bandwidth and determine whether issue #49 should be moved to Sprint #4. It also identified that Issue #48 required a manual deploy because it was not showing up in production. We have decided to move this to sprint 4.
 
 ## Backlog changes for Sprint 4
 
 - **Closed in Sprint 3:** #17 and its sub-issues #26, #27, #28.
 - **Moved to Sprint 4 (unfinished, not deleted):**
-  [#20 Generate an itinerary with AI](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20) with [#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29),
-  [#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31) (PR #48 closed unmerged)
+[#20 Generate an itinerary with AI](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20) with [#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29),
+[#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31) (PR #48 closed unmerged)
 - **Release to production (first Sprint 4 task):** Manual Deploy of production in Render so
-  RSVP ([#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16), PR #49) is live there, then check `/trips/<id>/respond/` as
-  `member@example.com`.
+RSVP ([#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16), PR #49) is live there, then check `/trips/<id>/respond/` as
+`member@example.com`.
 - **Done this sprint:** [#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16) (RSVP), [#17](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/17) and
-  [#26](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/26)–[#28](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/28) (itinerary)
+[#26](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/26)–[#28](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/28) (itinerary)
 - **Already planned for Sprint 4:** [#18 Dashboard: see what needs my attention](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/18),
 [#19 View a friend's travel profile](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/19),
 [#21 Live updates without page reloads](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/21),
