@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from accounts.models import Profile
 from friends.models import Friendship
-from trips.models import ItineraryItem, Membership, Trip
+from trips.models import Availability, ItineraryItem, Membership, Trip
 
 ORGANIZER_EMAIL = "admin@example.com"
 PARTICIPANT_EMAIL = "member@example.com"
@@ -108,12 +108,12 @@ class Command(BaseCommand):
                 "budget": 1200,
             },
         )
-        Membership.objects.update_or_create(
+        organizer_membership, _ = Membership.objects.update_or_create(
             trip=trip,
             user=organizer,
             defaults={"role": Membership.Role.ORGANIZER, "rsvp": Membership.Rsvp.YES},
         )
-        Membership.objects.update_or_create(
+        participant_membership, _ = Membership.objects.update_or_create(
             trip=trip,
             user=participant,
             defaults={
@@ -160,6 +160,7 @@ class Command(BaseCommand):
             seeded["Dinner at a bistro"],
             seeded["Vintage shopping on Saint-Laurent"],
         )
+        self.seed_availability(trip, organizer_membership, participant_membership)
         self.seed_friends(organizer, participant)
         self.stdout.write(self.style.SUCCESS("Seed data is in place."))
 
@@ -220,6 +221,28 @@ class Command(BaseCommand):
                 "status": ItineraryItem.Status.PROPOSED,
             },
         )
+
+    def seed_availability(self, trip, organizer_membership, participant_membership):
+        """Which days the two grader accounts can make on the seeded trip (#16).
+
+        The organizer can make every day; the participant can't make the last one, so the
+        per-day counts on the trip page differ. The trip's dates move with each run (they're
+        relative to today), so answers for days no longer on the trip are cleared. Days a
+        grader has already answered are left alone, so re-seeding never undoes their changes.
+        """
+        days = trip.days()
+        days_they_cant_make = [
+            (organizer_membership, set()),
+            (participant_membership, {days[-1]}),
+        ]
+        for membership, cant_make in days_they_cant_make:
+            membership.availability.exclude(date__in=days).delete()
+            for day in days:
+                Availability.objects.get_or_create(
+                    membership=membership,
+                    date=day,
+                    defaults={"is_available": day not in cant_make},
+                )
 
     def seed_friends(self, organizer, participant):
         demo = {}

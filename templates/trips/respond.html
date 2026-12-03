@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load friend_tags %}
+{% block title %}Respond: {{ trip.destination }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <a class="small" href="{% url 'trip_detail' trip.pk %}">&larr; Back to {{ trip.destination }}</a>
+    <h1 class="h3 mt-2">{% if form.asks_rsvp %}Can you come to {{ trip.destination }}?{% else %}Your availability for {{ trip.destination }}{% endif %}</h1>
+    <p class="text-muted">
+      {% if trip.start_date %}{{ trip.start_date|date:"M j" }}&ndash;{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %}
+      &middot; Organized by {{ trip.organizer|traveler_name }}
+    </p>
+    <form method="post" action="{% url 'trip_respond' trip.pk %}" class="card shadow-sm"><div class="card-body">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>
+      {% endif %}
+      {% if form.asks_rsvp %}
+      <fieldset class="mb-3">
+        <legend class="h6">{{ form.rsvp.label }}</legend>
+        {% for value, label in form.fields.rsvp.choices %}
+        <div class="form-check form-check-inline">
+          <input class="form-check-input" type="radio" name="{{ form.rsvp.html_name }}" id="rsvp-{{ value }}" value="{{ value }}"{% if form.rsvp.value == value %} checked{% endif %}>
+          <label class="form-check-label" for="rsvp-{{ value }}">{{ label }}</label>
+        </div>
+        {% endfor %}
+        {% for error in form.rsvp.errors %}
+        <div class="text-danger small">{{ error }}</div>
+        {% endfor %}
+      </fieldset>
+      <div class="mb-3">
+        <label class="form-label" for="{{ form.rsvp_condition.id_for_label }}">{{ form.rsvp_condition.label }}</label>
+        {{ form.rsvp_condition }}
+        <div class="form-text">{{ form.rsvp_condition.help_text }}</div>
+        {% for error in form.rsvp_condition.errors %}
+        <div class="text-danger small">{{ error }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <h2 class="h6">Which days work for you?</h2>
+      <p class="small text-muted">The organizer uses this to see when most people can come.</p>
+      {% if form.days %}
+      <ul class="list-group mb-3">
+        {% for day, field in form.day_fields %}
+        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span>{{ day|date:"D, M j" }}</span>
+          <span>
+            <span class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="{{ field.html_name }}" id="{{ field.html_name }}-yes" value="yes"{% if field.value == "yes" %} checked{% endif %}>
+              <label class="form-check-label" for="{{ field.html_name }}-yes">Available</label>
+            </span>
+            <span class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="{{ field.html_name }}" id="{{ field.html_name }}-no" value="no"{% if field.value == "no" %} checked{% endif %}>
+              <label class="form-check-label" for="{{ field.html_name }}-no">Not available</label>
+            </span>
+          </span>
+          {% for error in field.errors %}
+          <div class="w-100 text-danger small">{{ error }}</div>
+          {% endfor %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="alert alert-info py-2">The organizer hasn't set the trip dates yet. You can mark which days work once they do.</p>
+      {% endif %}
+      {% if form.asks_rsvp or form.days %}
+      <button class="btn btn-primary" type="submit">Save my response</button>
+      <a class="btn btn-link" href="{% url 'trip_detail' trip.pk %}">Cancel</a>
+      {% endif %}
+    </div></form>
+  </div>
+</div>
+{% endblock %}

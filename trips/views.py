@@ -15,10 +15,11 @@ from .forms import (
     InviteForm,
     ItineraryItemForm,
     ProposeRemovalForm,
+    RespondForm,
     TripForm,
     wishlist_destinations,
 )
-from .models import ItineraryItem, Membership, Trip
+from .models import Availability, ItineraryItem, Membership, Trip
 
 
 def _get_member_trip(request, pk):
@@ -68,15 +69,55 @@ def _form_context(request, form, **extra):
     }
 
 
+def _availability_by_day(trip, memberships):
+    """For each trip day: who can make it, who can't, and how many haven't said (#16)."""
+    days = trip.days()
+    names = {m.pk: traveler_name(m.user) for m in memberships}
+    answers = {day: {True: [], False: []} for day in days}
+    rows = Availability.objects.filter(membership__trip=trip, date__in=days).order_by(
+        "date", "membership_id"
+    )
+    for row in rows:
+        answers[row.date][row.is_available].append(names[row.membership_id])
+    total = len(memberships)
+    summary = []
+    for day in days:
+        yes, no = answers[day][True], answers[day][False]
+        summary.append(
+            {
+                "date": day,
+                "available": yes,
+                "unavailable": no,
+                "available_count": len(yes),
+                "unanswered_count": total - len(yes) - len(no),
+                "total": total,
+                "percent": round(100 * len(yes) / total) if total else 0,
+            }
+        )
+    best = max((d["available_count"] for d in summary), default=0)
+    for d in summary:
+        d["is_best"] = best > 0 and d["available_count"] == best
+    return summary
+
+
 @login_required
 def dashboard(request):
     today = timezone.localdate()
-    trips = (
+    trips = list(
         Trip.objects.filter(memberships__user=request.user)
         .exclude(end_date__lt=today)
         .select_related("organizer")
         .distinct()
     )
+    # Organizers don't RSVP to their own trips, so only show RSVPs for trips you were invited to.
+    my_rsvps = dict(
+        Membership.objects.filter(
+            user=request.user, trip__in=trips, role=Membership.Role.PARTICIPANT
+        ).values_list("trip_id", "rsvp")
+    )
+    for trip in trips:
+        trip.my_rsvp = my_rsvps.get(trip.pk)
+        trip.my_rsvp_label = Membership.Rsvp(trip.my_rsvp).label if trip.my_rsvp else ""
     return render(request, "trips/dashboard.html", {"trips": trips})
 
 
@@ -99,10 +140,17 @@ def trip_detail(request, pk):
             item.pending_changes = pending_by_target.get(item.pk, [])
             days.setdefault(item.date, []).append(item)
     is_organizer = trip.is_organizer(request.user)
+    memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
+    my_membership = next(m for m in memberships if m.user_id == request.user.pk)
     context = {
         "pending_count": sum(1 for item in items if item.is_proposal),
         "trip": trip,
-        "memberships": trip.memberships.select_related("user__profile"),
+        "memberships": memberships,
+        "my_membership": my_membership,
+        "my_available_days": my_membership.availability.filter(
+            date__in=trip.days(), is_available=True
+        ).count(),
+        "availability": _availability_by_day(trip, memberships),
         "days": sorted(days.items()),
         "is_organizer": is_organizer,
     }
@@ -114,6 +162,25 @@ def trip_detail(request, pk):
             .order_by("profile__display_name", "first_name", "pk")
         )
     return render(request, "trips/detail.html", context)
+
+
+@login_required
+def trip_respond(request, pk):
+    """The signed-in member's own RSVP and availability (#16).
+
+    There's no person in the URL or the form: this only ever loads and saves the
+    requesting user's membership, so nobody can answer for someone else.
+    """
+    trip = _get_member_trip(request, pk)
+    membership = get_object_or_404(Membership, trip=trip, user=request.user)
+    form = RespondForm(request.POST if request.method == "POST" else None, membership=membership)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Your response is saved. You can change it any time.")
+        return redirect("trip_detail", pk=trip.pk)
+    return render(
+        request, "trips/respond.html", {"trip": trip, "form": form, "membership": membership}
+    )
 
 
 @login_required

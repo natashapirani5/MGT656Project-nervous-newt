@@ -1,10 +1,11 @@
 import re
 
 from django import forms
+from django.db import transaction
 
 from friends.models import friends_of
 
-from .models import ItineraryItem, Trip
+from .models import Availability, ItineraryItem, Membership, Trip
 
 WISHLIST_DATALIST_ID = "wishlist-destinations"
 
@@ -131,3 +132,111 @@ class InviteForm(forms.Form):
     def __init__(self, *args, organizer, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["friends"].queryset = friends_of(organizer)
+
+
+class RespondForm(forms.Form):
+    """One member's answer to a trip (#16): their RSVP and which trip days they can make.
+
+    The form is always built from the signed-in user's own membership, and has no field
+    that names a person, so it can only ever change that member's own answer.
+    Organizers mark availability too, but have no RSVP to give (they're going).
+    """
+
+    AVAILABLE = "yes"
+    NOT_AVAILABLE = "no"
+    DAY_CHOICES = [(AVAILABLE, "Available"), (NOT_AVAILABLE, "Not available")]
+    RSVP_CHOICES = [
+        (Membership.Rsvp.YES.value, "Yes, I'm in"),
+        (Membership.Rsvp.NO.value, "No, I can't make it"),
+        (Membership.Rsvp.MAYBE.value, "Maybe"),
+    ]
+    RSVP_ERROR = "Pick Yes, No, or Maybe."
+
+    rsvp = forms.ChoiceField(
+        label="Are you coming?",
+        choices=RSVP_CHOICES,
+        widget=forms.RadioSelect,
+        error_messages={"required": RSVP_ERROR, "invalid_choice": RSVP_ERROR},
+    )
+    rsvp_condition = forms.CharField(
+        label="What does your Maybe depend on?",
+        help_text="Needed if you pick Maybe. Everyone on the trip can see it.",
+        required=False,
+        max_length=300,
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "e.g. only if it's under $800"}
+        ),
+    )
+
+    def __init__(self, *args, membership, **kwargs):
+        self.membership = membership
+        self.days = membership.trip.days()
+        initial = dict(kwargs.pop("initial", None) or {})
+        if membership.rsvp != Membership.Rsvp.PENDING:
+            initial.setdefault("rsvp", membership.rsvp)
+        initial.setdefault("rsvp_condition", membership.rsvp_condition)
+        saved = membership.availability.filter(date__in=self.days)
+        for row in saved:
+            answer = self.AVAILABLE if row.is_available else self.NOT_AVAILABLE
+            initial.setdefault(self.day_field_name(row.date), answer)
+        super().__init__(*args, initial=initial, **kwargs)
+
+        if membership.is_organizer:
+            del self.fields["rsvp"]
+            del self.fields["rsvp_condition"]
+        for day in self.days:
+            self.fields[self.day_field_name(day)] = forms.ChoiceField(
+                label=f"{day:%A, %B} {day.day}",
+                choices=self.DAY_CHOICES,
+                required=False,
+                widget=forms.RadioSelect,
+                error_messages={"invalid_choice": "Pick Available or Not available."},
+            )
+
+    @staticmethod
+    def day_field_name(day):
+        return f"day_{day.isoformat()}"
+
+    @property
+    def asks_rsvp(self):
+        return "rsvp" in self.fields
+
+    def day_fields(self):
+        """[(date, bound field)] for each trip day, in order, for the template."""
+        return [(day, self[self.day_field_name(day)]) for day in self.days]
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.asks_rsvp:
+            return cleaned
+        rsvp = cleaned.get("rsvp")
+        if rsvp == Membership.Rsvp.MAYBE and not cleaned.get("rsvp_condition"):
+            self.add_error(
+                "rsvp_condition",
+                "Say what your Maybe depends on, e.g. “only if it's under $800”.",
+            )
+        elif rsvp in (Membership.Rsvp.YES, Membership.Rsvp.NO):
+            # A condition only makes sense with Maybe; don't keep a stale one around.
+            cleaned["rsvp_condition"] = ""
+        return cleaned
+
+    def save(self):
+        membership = self.membership
+        with transaction.atomic():
+            if self.asks_rsvp:
+                membership.rsvp = self.cleaned_data["rsvp"]
+                membership.rsvp_condition = self.cleaned_data["rsvp_condition"]
+                membership.save(update_fields=["rsvp", "rsvp_condition"])
+            for day in self.days:
+                answer = self.cleaned_data.get(self.day_field_name(day))
+                if answer in (self.AVAILABLE, self.NOT_AVAILABLE):
+                    Availability.objects.update_or_create(
+                        membership=membership,
+                        date=day,
+                        defaults={"is_available": answer == self.AVAILABLE},
+                    )
+                else:
+                    Availability.objects.filter(membership=membership, date=day).delete()
+            # Answers for days no longer on the trip (the organizer moved the dates).
+            membership.availability.exclude(date__in=self.days).delete()
+        return membership
