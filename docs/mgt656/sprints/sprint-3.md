@@ -76,7 +76,7 @@ been redeployed since the merge. Promoting it is the first Sprint 4 task (see be
 
 ## Working with agents
 
-The agent was able to successfully review the objectives of each sprint and confirm whether the objectives were complete prior to report generation. The agent was able to identify failed tests and unmerged branches, and flag these prior to report generation and submission, and it was also able to recommend fixes for the failures. Based on this, we were able to understand the team's bandwidth and determine whether issue #49 should be moved to Sprint #4. It also identified that Issue #48 required a manual deploy because it was not showing up in production. We have decided to move this to sprint 4.
+The agent was able to successfully review the objectives of each sprint and confirm whether the objectives were complete prior to report generation. The agent was able to identify failed tests and unmerged branches, and flag these prior to report generation and submission, and it was also able to recommend fixes for the failures. Based on this, we were able to understand the team's bandwidth and determine whether issue #49 should be moved to Sprint #4. It also identified that Issue #49 required a manual deploy because it was not showing up in production. We have decided to move this to sprint 4.
 
 ## Backlog changes for Sprint 4
 
