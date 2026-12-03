@@ -4,7 +4,7 @@
 participants propose changes, the organizer approves or rejects them), let invitees
 respond with availability and an RSVP, and start the AI itinerary generator.
 
-> TODO(team): this report reflects `main` on Dec 2 at 5pm ET. If #48 or #49 merges before
+> TODO(team): this report reflects `main` on Dec 2 at 8:30pm ET. If #48 or #49 merges before
 > the 11:59pm ET deadline, move it from "In review" to "What shipped" and tick its staging
 > check. Graders read `main` at the deadline.
 
@@ -33,16 +33,17 @@ stacked pull requests:
   approve or reject them right away. Running seed twice still creates no duplicates.
 - **Database:** migration `trips/0002_itinerary_proposals`.
 
-## In review at the time of writing (Dec 2, 5pm ET)
+## In review at the time of writing (Dec 2, 8:30pm ET)
 
 - [#48 Generate an itinerary with AI](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/48) (bekluoo; closes [#20](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20),
   [#29](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/29), [#30](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/30), [#31](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/31)): CI passing, waiting for a
   review. Before it works on the deployed sites, `OPENROUTER_API_KEY` must be set in Render
   for staging and production.
 - [#49 Respond to an invite: availability and RSVP](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/49) (vicschen; closes
-  [#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16)): CI failing. The `Availability` migration was added under
-  `accounts/migrations/` instead of `trips/migrations/`, so the `trips_availability` table
-  is never created. It will also need its migration renumbered or merged with #48's
+  [#16](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/16)): CI failing. The migration is now in `trips/migrations/`, but the trip page,
+  dashboard and respond templates lost their HTML tags when uploaded, so 10 existing tests
+  fail, and the respond template and its test file are missing their `.html` / `.py`
+  extensions. It will also need its `trips/0003` migration renumbered or merged with #48's
   `trips/0003_ai_itinerary`, whichever merges second.
 
 ## What works on staging and production now
