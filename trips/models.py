@@ -33,6 +33,13 @@ class Trip(models.Model):
             return False
         return not (self.end_date and date > self.end_date)
 
+    def days(self):
+        """Every day of the tentative dates, first to last. Empty until both dates are set."""
+        if not (self.start_date and self.end_date) or self.end_date < self.start_date:
+            return []
+        span = (self.end_date - self.start_date).days
+        return [self.start_date + datetime.timedelta(days=n) for n in range(span + 1)]
+
 
 class Membership(models.Model):
     """A user's role and RSVP on one trip. Roles are per trip."""
@@ -60,6 +67,35 @@ class Membership(models.Model):
 
     def __str__(self):
         return f"{self.user} on {self.trip} ({self.role})"
+
+    @property
+    def is_organizer(self):
+        return self.role == self.Role.ORGANIZER
+
+
+class Availability(models.Model):
+    """Whether one trip member can make one day of the trip's tentative dates (#16).
+
+    No row for a day means the member hasn't answered for it yet. Rows hang off the
+    membership, so they go away if the person is taken off the trip.
+    """
+
+    membership = models.ForeignKey(
+        Membership, on_delete=models.CASCADE, related_name="availability"
+    )
+    date = models.DateField()
+    is_available = models.BooleanField()
+
+    class Meta:
+        ordering = ["date"]
+        verbose_name_plural = "availability"
+        constraints = [
+            models.UniqueConstraint(fields=["membership", "date"], name="unique_member_day")
+        ]
+
+    def __str__(self):
+        state = "available" if self.is_available else "not available"
+        return f"{self.membership.user} {state} on {self.date}"
 
 
 class ItineraryItem(models.Model):
