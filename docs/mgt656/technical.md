@@ -40,7 +40,13 @@ live updates with htmx. Each section is filled in when the item ships.
   requests, and the `test` check is a required status check (enabled Nov 18), so a PR with
   failing tests or lint can't merge.
 
-## 2. Structured LLM output + per-user AI limit (planned)
+## 2. Structured LLM output + per-user AI limit (planned for Sprint 4)
+
+Not shipped in Sprint 3. The AI itinerary generator
+([#20](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/20): draft
+generation #29, failure handling #30, daily limit #31) moved to Sprint 4. This section will
+cover what it is, the main files and PRs, how to see it working, how timeouts and invalid
+AI responses are handled, and the per-user daily limit once it ships.
 
 ## 3. Live updates with htmx (planned)
 
