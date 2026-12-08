@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('trips', '0002_itinerary_proposals'),
+        ('trips', '0003_availability'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

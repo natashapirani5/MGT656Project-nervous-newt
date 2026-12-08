@@ -9,9 +9,16 @@
 <p class="text-muted">
   {% if trip.start_date %}{{ trip.start_date|date:"M j" }}&ndash;{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %}
   {% if trip.budget %} &middot; Budget ${{ trip.budget|floatformat:0 }}{% endif %}
+  &middot; Organized by {{ trip.organizer|traveler_name }}
   {% if is_organizer %} &middot; <span class="badge text-bg-primary">You're the organizer</span>{% endif %}
 </p>
 <p>{{ trip.description }}</p>
+{% if not is_organizer and my_membership.rsvp == "pending" %}
+<div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>{{ trip.organizer|traveler_name }} invited you. Let the group know if you're coming and which days work.</span>
+  <a class="btn btn-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">Respond to invite</a>
+</div>
+{% endif %}
 <div class="row g-4">
   <div class="col-lg-8">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -96,6 +103,19 @@
     {% endfor %}
   </div>
   <div class="col-lg-4">
+    <div class="card shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6">Your response</h2>
+      {% if not is_organizer %}
+      <p class="small mb-1">RSVP: <span class="badge text-bg-secondary">{{ my_membership.get_rsvp_display }}</span></p>
+      {% if my_membership.rsvp_condition %}
+      <p class="small mb-1">Your condition: {{ my_membership.rsvp_condition }}</p>
+      {% endif %}
+      {% endif %}
+      {% if availability %}
+      <p class="small mb-2">You're available {{ my_available_days }} of {{ availability|length }} day{{ availability|length|pluralize }}.</p>
+      {% endif %}
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">{% if is_organizer %}Mark my availability{% elif my_membership.rsvp == 'pending' %}Respond to invite{% else %}Change my response{% endif %}</a>
+    </div></div>
     <h2 class="h5">Who's going</h2>
     <ul class="list-group shadow-sm">
       {% for m in memberships %}
@@ -108,6 +128,32 @@
       </li>
       {% endfor %}
     </ul>
+    <div class="card shadow-sm mt-3"><div class="card-body">
+      <h2 class="h6">Which days work</h2>
+      {% if availability %}
+      <p class="small text-muted">How many of the {{ memberships|length }} people on this trip can make each day.</p>
+      <ul class="list-group list-group-flush">
+        {% for d in availability %}
+        <li class="list-group-item px-0">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <span>{{ d.date|date:"D, M j" }}{% if d.is_best %} <span class="badge text-bg-success">most available</span>{% endif %}</span>
+            <span class="small">{{ d.available_count }} of {{ d.total }} available</span>
+          </div>
+          <div class="progress my-1" role="progressbar" aria-label="{{ d.date|date:'D, M j' }} availability" aria-valuenow="{{ d.percent }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+            <div class="progress-bar bg-success" style="width: {{ d.percent }}%"></div>
+          </div>
+          <div class="small text-muted">
+            {% if d.available %}Can make it: {{ d.available|join:", " }}{% endif %}
+            {% if d.unavailable %}{% if d.available %} &middot; {% endif %}Can't: {{ d.unavailable|join:", " }}{% endif %}
+            {% if d.unanswered_count %}{% if d.available or d.unavailable %} &middot; {% endif %}{{ d.unanswered_count }} haven't said{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="small text-muted mb-0">Once the trip has dates, everyone can mark which days work for them.</p>
+      {% endif %}
+    </div></div>
     {% if is_organizer %}
     <div class="card shadow-sm mt-3"><div class="card-body">
       <h2 class="h6">Invite friends</h2>

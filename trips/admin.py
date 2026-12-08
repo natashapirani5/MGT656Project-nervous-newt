@@ -1,10 +1,11 @@
 from django.contrib import admin
 
-from .models import AIGeneration, ItineraryItem, Membership, Trip
+from .models import AIGeneration, Availability, ItineraryItem, Membership, Trip
 
 admin.site.register(Trip)
 admin.site.register(Membership)
 admin.site.register(ItineraryItem)
+admin.site.register(Availability)
 
 
 @admin.register(AIGeneration)

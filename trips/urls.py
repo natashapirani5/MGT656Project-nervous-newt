@@ -8,6 +8,7 @@ urlpatterns = [
     path("<int:pk>/", views.trip_detail, name="trip_detail"),
     path("<int:pk>/edit/", views.trip_edit, name="trip_edit"),
     path("<int:pk>/invite/", views.trip_invite, name="trip_invite"),
+    path("<int:pk>/respond/", views.trip_respond, name="trip_respond"),
     path("<int:pk>/ai-itinerary/", views.ai_generate, name="ai_generate"),
     path("<int:pk>/items/new/", views.item_add, name="item_add"),
     path("<int:pk>/items/<int:item_pk>/edit/", views.item_edit, name="item_edit"),

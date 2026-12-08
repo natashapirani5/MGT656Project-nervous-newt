@@ -40,7 +40,7 @@ live updates with htmx. Each section is filled in when the item ships.
   requests, and the `test` check is a required status check (enabled Nov 18), so a PR with
   failing tests or lint can't merge.
 
-## 2. Structured LLM output + per-user AI limit (Sprint 3)
+## 2. Structured LLM output + per-user AI limit (Sprint 4)
 
 - **What:** on a trip page, the organizer clicks **Generate itinerary with AI**. The server
   sends OpenRouter the trip's destination, dates, budget, and description, plus each
@@ -70,7 +70,7 @@ live updates with htmx. Each section is filled in when the item ships.
   request, and never rendered or committed.
 - **Files:** `trips/ai.py` (prompt, OpenRouter call, Pydantic checks, retry, daily usage),
   `trips/views.py` (`ai_generate`), `trips/models.py` (`ItineraryItem.source`,
-  `AIGeneration`), `trips/migrations/0003_ai_itinerary.py`, `templates/trips/detail.html`,
+  `AIGeneration`), `trips/migrations/0004_ai_itinerary.py`, `templates/trips/detail.html`,
   `trips/tests/test_ai_itinerary.py`
 - **PRs:** [#48](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/48)
 - **See it working:** log in as `admin@example.com` on staging, open the Montreal trip,
