@@ -1,33 +1,43 @@
 {% extends "base.html" %}
+{% load friend_tags %}
 {% block title %}My trips{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h1 class="h3 mb-0">Upcoming trips</h1>
-  <a class="btn btn-primary" href="{% url 'trip_create' %}">New trip</a>
+  {% if trips %}<a class="btn btn-primary" href="{% url 'trip_create' %}">New trip</a>{% endif %}
 </div>
 {% if trips %}
 <div class="row g-3">
   {% for trip in trips %}
   <div class="col-12 col-md-6 col-lg-4">
-    <div class="card h-100 shadow-sm"><div class="card-body">
-      <h2 class="h5 card-title"><a href="{% url 'trip_detail' trip.pk %}">{{ trip.destination }}</a></h2>
+    <div class="card h-100 shadow-sm{% if trip.needs_response %} border-warning border-2{% endif %}"><div class="card-body d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <h2 class="h5 card-title mb-1"><a href="{% url 'trip_detail' trip.pk %}">{{ trip.destination }}</a></h2>
+        <span class="badge {% if trip.my_role == 'organizer' %}text-bg-primary{% else %}text-bg-light border{% endif %}">{{ trip.my_role_label }}</span>
+      </div>
       <p class="card-text text-muted small mb-1">
         {% if trip.start_date %}{{ trip.start_date|date:"M j" }}&ndash;{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %}
       </p>
-      <p class="card-text small mb-0">Organized by {{ trip.organizer.first_name|default:trip.organizer.username }}</p>
-      {% if trip.my_rsvp == "pending" %}
-      <div class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-flex justify-content-between align-items-center gap-2">
+      <p class="card-text small mb-0">Organized by {% if trip.my_role == 'organizer' %}you{% else %}{{ trip.organizer|traveler_name }}{% endif %}</p>
+      {% if trip.needs_response %}
+      <div class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>Invite waiting for your reply</span>
-        <a class="btn btn-warning btn-sm" href="{% url 'trip_respond' trip.pk %}">Respond</a>
+        <a class="btn btn-warning btn-sm" href="{% url 'trip_respond' trip.pk %}">Respond to invite</a>
       </div>
       {% elif trip.my_rsvp %}
       <p class="card-text small mt-2 mb-0"><span class="badge text-bg-secondary">Your RSVP: {{ trip.my_rsvp_label }}</span></p>
+      {% endif %}
+      {% if trip.pending_count %}
+      <a class="card-text small mt-2 mb-0 link-warning fw-semibold" href="{% url 'trip_detail' trip.pk %}">{{ trip.pending_count }} suggestion{{ trip.pending_count|pluralize }} waiting for approval</a>
       {% endif %}
     </div></div>
   </div>
   {% endfor %}
 </div>
 {% else %}
-<p class="text-muted">No upcoming trips yet.</p>
+<div class="text-center py-5">
+  <p class="text-muted mb-3">No upcoming trips yet.</p>
+  <a class="btn btn-primary" href="{% url 'trip_create' %}">Create your first trip</a>
+</div>
 {% endif %}
 {% endblock %}
