@@ -274,7 +274,7 @@ class SeededProposalTests(TestCase):
     def test_grader_organizer_can_approve_each_seeded_proposal(self):
         call_command("seed", stdout=StringIO())
         organizer = User.objects.get(username="admin@example.com")
-        trip = Trip.objects.get()
+        trip = Trip.objects.get(destination="Montreal, Canada")
         proposals = list(ItineraryItem.objects.filter(status=Status.PROPOSED))
         self.assertEqual(len(proposals), 3)
         self.client.force_login(organizer)

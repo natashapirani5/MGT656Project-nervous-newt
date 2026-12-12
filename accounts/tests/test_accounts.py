@@ -72,8 +72,12 @@ class SeedCommandTests(TestCase):
         call_command("seed", stdout=StringIO())
         call_command("seed", stdout=StringIO())
         self.assertEqual(User.objects.count(), 5)
-        self.assertEqual(Trip.objects.count(), 1)
-        self.assertEqual(Membership.objects.count(), 2)
+        # The Montreal trip both graders share, plus Lisbon (#18), where the grader
+        # participant has a pending invite from a demo traveler.
+        self.assertEqual(Trip.objects.count(), 2)
+        self.assertEqual(Membership.objects.count(), 4)
+        lisbon = Membership.objects.get(trip__destination="Lisbon, Portugal", role="participant")
+        self.assertEqual((lisbon.user.username, lisbon.rsvp), ("member@example.com", "pending"))
         # 5 approved items plus one pending proposal of each kind from the participant.
         self.assertEqual(ItineraryItem.objects.filter(status="approved").count(), 5)
         proposals = ItineraryItem.objects.filter(status="proposed")
@@ -81,7 +85,7 @@ class SeedCommandTests(TestCase):
             sorted(proposals.values_list("kind", flat=True)), ["add", "edit", "remove"]
         )
         self.assertTrue(all(p.proposed_by.username == "member@example.com" for p in proposals))
-        trip = Trip.objects.get()
+        trip = Trip.objects.get(destination="Montreal, Canada")
         organizer = User.objects.get(username="admin@example.com")
         participant = User.objects.get(username="member@example.com")
         self.assertTrue(trip.is_organizer(organizer))
@@ -123,13 +127,14 @@ class SeedCommandTests(TestCase):
 
     def test_seed_survives_a_second_trip_with_the_seeded_destination(self):
         call_command("seed", stdout=StringIO())
-        seeded = Trip.objects.get()
+        seeded = Trip.objects.get(destination="Montreal, Canada")
         Trip.objects.create(organizer=seeded.organizer, destination=seeded.destination)
         call_command("seed", stdout=StringIO())
-        self.assertEqual(Trip.objects.count(), 2)
+        self.assertEqual(Trip.objects.filter(destination=seeded.destination).count(), 2)
         # The original trip keeps its itinerary; the new one isn't filled in.
         self.assertEqual(seeded.itinerary_items.filter(status="approved").count(), 5)
-        self.assertFalse(Trip.objects.exclude(pk=seeded.pk).get().itinerary_items.exists())
+        other = Trip.objects.filter(destination=seeded.destination).exclude(pk=seeded.pk).get()
+        self.assertFalse(other.itinerary_items.exists())
 
     def test_seeded_accounts_can_log_in(self):
         from accounts.management.commands import seed

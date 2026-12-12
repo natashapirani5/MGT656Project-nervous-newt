@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Count, F
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -103,22 +104,38 @@ def _availability_by_day(trip, memberships):
 
 @login_required
 def dashboard(request):
+    """Upcoming trips, soonest first ("Dates TBD" last), with what needs the user's attention."""
     today = timezone.localdate()
     trips = list(
         Trip.objects.filter(memberships__user=request.user)
         .exclude(end_date__lt=today)
-        .select_related("organizer")
+        .select_related("organizer__profile")
         .distinct()
+        .order_by(F("start_date").asc(nulls_last=True), "destination", "pk")
     )
-    # Organizers don't RSVP to their own trips, so only show RSVPs for trips you were invited to.
-    my_rsvps = dict(
-        Membership.objects.filter(
-            user=request.user, trip__in=trips, role=Membership.Role.PARTICIPANT
-        ).values_list("trip_id", "rsvp")
+    memberships = {
+        m.trip_id: m for m in Membership.objects.filter(user=request.user, trip__in=trips)
+    }
+    organized = [t.pk for t in trips if memberships[t.pk].role == Membership.Role.ORGANIZER]
+    pending_counts = dict(
+        ItineraryItem.objects.filter(trip__in=organized, status=ItineraryItem.Status.PROPOSED)
+        .values("trip")
+        .annotate(n=Count("pk"))
+        .values_list("trip", "n")
     )
     for trip in trips:
-        trip.my_rsvp = my_rsvps.get(trip.pk)
-        trip.my_rsvp_label = Membership.Rsvp(trip.my_rsvp).label if trip.my_rsvp else ""
+        membership = memberships[trip.pk]
+        trip.my_role = membership.role
+        trip.my_role_label = membership.get_role_display()
+        # Organizers don't RSVP to their own trips, so only show RSVPs for trips you were
+        # invited to.
+        if membership.role == Membership.Role.PARTICIPANT:
+            trip.my_rsvp = membership.rsvp
+            trip.my_rsvp_label = membership.get_rsvp_display()
+        else:
+            trip.my_rsvp = trip.my_rsvp_label = ""
+        trip.pending_count = pending_counts.get(trip.pk, 0)
+        trip.needs_response = trip.my_rsvp == Membership.Rsvp.PENDING
     return render(request, "trips/dashboard.html", {"trips": trips})
 
 
