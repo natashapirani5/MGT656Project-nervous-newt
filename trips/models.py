@@ -116,6 +116,10 @@ class ItineraryItem(models.Model):
         EDIT = "edit", "Change"
         REMOVE = "remove", "Removal"
 
+    class Source(models.TextChoices):
+        MEMBER = "member", "Trip member"
+        AI = "ai", "AI"
+
     COMPARED_FIELDS = ("title", "date", "time", "location", "notes")
 
     trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="itinerary_items")
@@ -129,6 +133,8 @@ class ItineraryItem(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.ADD)
+    # Who came up with the item: a trip member, or the AI itinerary generator (#20).
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.MEMBER)
     # The approved item an EDIT or REMOVE proposal is about. If that item is removed,
     # proposals about it go too.
     target = models.ForeignKey(
@@ -171,3 +177,23 @@ def _display(value):
     if isinstance(value, datetime.time):
         return f"{value.hour % 12 or 12}:{value:%M %p}"
     return str(value)
+
+
+class AIGeneration(models.Model):
+    """One successful "Generate itinerary with AI" run. Used for the per-user daily limit."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_generations"
+    )
+    # Kept if the trip is deleted, so deleting a trip doesn't give back a daily use.
+    trip = models.ForeignKey(
+        Trip, on_delete=models.SET_NULL, null=True, blank=True, related_name="ai_generations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    item_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} at {self.created_at:%Y-%m-%d %H:%M} ({self.item_count} items)"

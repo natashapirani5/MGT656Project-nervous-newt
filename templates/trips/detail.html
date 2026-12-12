@@ -26,6 +26,18 @@
       {% if is_organizer %}<a class="btn btn-primary btn-sm" href="{% url 'item_add' trip.pk %}">Add item</a>
       {% else %}<a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}">Suggest an item</a>{% endif %}
     </div>
+    {% if is_organizer %}
+    <div class="card shadow-sm mb-3"><div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+      <form method="post" action="{% url 'ai_generate' trip.pk %}" class="m-0">{% csrf_token %}
+        <button class="btn btn-outline-primary btn-sm" type="submit"{% if ai_needs_dates or ai_usage.reached %} disabled{% endif %}>Generate itinerary with AI</button>
+      </form>
+      <span class="small text-muted">
+        {% if ai_needs_dates %}Add the trip's start and end dates first.
+        {% elif ai_usage.reached %}You've used all {{ ai_usage.limit }} for today. Resets at midnight ({{ ai_usage.resets_at|date:"M j" }}, Eastern time).
+        {% else %}{{ ai_usage.remaining }} of {{ ai_usage.limit }} left today. Suggestions arrive as proposals for you to approve. It can take up to a minute.{% endif %}
+      </span>
+    </div></div>
+    {% endif %}
     {% if is_organizer and pending_count %}
     <div class="alert alert-warning py-2">
       {{ pending_count }} suggestion{{ pending_count|pluralize }} waiting for your review. Look for the yellow <span class="badge text-bg-warning">proposed</span> badges below.
