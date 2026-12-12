@@ -20,7 +20,7 @@
     {% for r in results %}
     <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
       <div>
-        <strong>{{ r.user|traveler_name }}</strong>
+        {% if r.state == "friends" %}<a class="fw-semibold" href="{% url 'traveler_profile' r.user.pk %}">{{ r.user|traveler_name }}</a>{% else %}<strong>{{ r.user|traveler_name }}</strong>{% endif %}
         {% with city=r.user|home_city %}{% if city %}<div class="small text-muted">{{ city }}</div>{% endif %}{% endwith %}
       </div>
       {% if r.state == "friends" %}
@@ -84,7 +84,7 @@
       {% for friend in friends %}
       <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-          <strong>{{ friend|traveler_name }}</strong>
+          <a class="fw-semibold" href="{% url 'traveler_profile' friend.pk %}">{{ friend|traveler_name }}</a>
           {% with city=friend|home_city %}{% if city %}<div class="small text-muted">{{ city }}</div>{% endif %}{% endwith %}
         </div>
         <form method="post" action="{% url 'friend_remove' friend.pk %}" onsubmit="return confirm('Remove this friend?');">{% csrf_token %}

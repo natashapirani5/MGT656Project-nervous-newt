@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load friend_tags %}
+{% block title %}{{ other|traveler_name }}'s travel profile{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+  <div class="card shadow-sm"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+      <h1 class="h4 mb-0">{{ other|traveler_name }}</h1>
+      {% if is_friend %}<span class="badge text-bg-success">Friends</span>{% endif %}
+    </div>
+    <dl class="row mb-0">
+      <dt class="col-sm-4">Home city</dt>
+      <dd class="col-sm-8">{{ other_profile.home_city|default:"Not shared yet" }}</dd>
+      <dt class="col-sm-4">Interests</dt>
+      <dd class="col-sm-8">{{ other_profile.interests|default:"Not shared yet"|linebreaksbr }}</dd>
+      <dt class="col-sm-4">Wishlist destinations</dt>
+      <dd class="col-sm-8">{{ other_profile.wishlist_destinations|default:"Not shared yet"|linebreaksbr }}</dd>
+      <dt class="col-sm-4">Trip preferences</dt>
+      <dd class="col-sm-8 mb-0">{{ other_profile.trip_preferences|default:"Not shared yet"|linebreaksbr }}</dd>
+    </dl>
+  </div></div>
+  {% if shared_trips %}
+  <div class="card shadow-sm mt-3"><div class="card-body">
+    <h2 class="h6">On a trip with you</h2>
+    <ul class="list-unstyled mb-0">
+      {% for trip in shared_trips %}
+      <li><a href="{% url 'trip_detail' trip.pk %}">{{ trip.destination }}</a>{% if trip.start_date %} <span class="text-muted small">&middot; {{ trip.start_date|date:"M j, Y" }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div></div>
+  {% endif %}
+  <div class="mt-3 d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'friends' %}">Back to friends</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'dashboard' %}">My trips</a>
+  </div>
+</div></div>
+{% endblock %}
