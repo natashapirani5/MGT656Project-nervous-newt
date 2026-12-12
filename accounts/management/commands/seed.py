@@ -26,10 +26,32 @@ DEFAULT_PARTICIPANT_PASSWORD = "Grader-Member-656"
 SEED_TRIP_DESTINATION = "Montreal, Canada"
 
 # Demo travelers (no usable password; they exist so graders can search and get requests).
+# Demo travelers have full travel profiles so graders can open them (#19).
 DEMO_TRAVELERS = [
-    ("sam.rivera@example.com", "Sam Rivera", "Chicago, IL", "street food, cycling"),
-    ("priya.shah@example.com", "Priya Shah", "Austin, TX", "live music, hot springs"),
-    ("jordan.lee@example.com", "Jordan Lee", "Seattle, WA", "hiking, coffee"),
+    {
+        "email": "sam.rivera@example.com",
+        "name": "Sam Rivera",
+        "home_city": "Chicago, IL",
+        "interests": "street food, cycling",
+        "wishlist_destinations": "Mexico City, Hanoi",
+        "trip_preferences": "early riser, happy in hostels",
+    },
+    {
+        "email": "priya.shah@example.com",
+        "name": "Priya Shah",
+        "home_city": "Austin, TX",
+        "interests": "live music, hot springs",
+        "wishlist_destinations": "Reykjavik, Nashville",
+        "trip_preferences": "likes a packed schedule, prefers Airbnbs",
+    },
+    {
+        "email": "jordan.lee@example.com",
+        "name": "Jordan Lee",
+        "home_city": "Seattle, WA",
+        "interests": "hiking, coffee",
+        "wishlist_destinations": "Banff, Kyoto, Montreal",
+        "trip_preferences": "budget-friendly, travels carry-on only",
+    },
 ]
 
 
@@ -246,16 +268,17 @@ class Command(BaseCommand):
 
     def seed_friends(self, organizer, participant):
         demo = {}
-        for email, name, city, interests in DEMO_TRAVELERS:
+        for traveler in DEMO_TRAVELERS:
+            email, name = traveler["email"], traveler["name"]
             user, created = User.objects.get_or_create(
                 username=email, defaults={"email": email, "first_name": name}
             )
             if created:
                 user.set_unusable_password()
                 user.save()
+            profile_fields = {k: v for k, v in traveler.items() if k not in ("email", "name")}
             Profile.objects.update_or_create(
-                user=user,
-                defaults={"display_name": name, "home_city": city, "interests": interests},
+                user=user, defaults={"display_name": name, **profile_fields}
             )
             demo[email] = user
 
