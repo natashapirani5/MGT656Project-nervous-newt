@@ -24,6 +24,9 @@ PARTICIPANT_EMAIL = "member@example.com"
 DEFAULT_ORGANIZER_PASSWORD = "Grader-Organizer-656"
 DEFAULT_PARTICIPANT_PASSWORD = "Grader-Member-656"
 SEED_TRIP_DESTINATION = "Montreal, Canada"
+# A second trip, organized by a demo traveler, where the grader participant hasn't replied
+# yet, so the dashboard (#18) shows a "Respond to invite" card right away.
+INVITE_TRIP_DESTINATION = "Lisbon, Portugal"
 
 # Demo travelers (no usable password; they exist so graders can search and get requests).
 # Demo travelers have full travel profiles so graders can open them (#19).
@@ -184,6 +187,7 @@ class Command(BaseCommand):
         )
         self.seed_availability(trip, organizer_membership, participant_membership)
         self.seed_friends(organizer, participant)
+        self.seed_pending_invite(participant)
         self.stdout.write(self.style.SUCCESS("Seed data is in place."))
 
     def seed_proposals(self, trip, participant, start, dinner, shopping):
@@ -312,3 +316,28 @@ class Command(BaseCommand):
                 status=Friendship.Status.ACCEPTED,
                 accepted_at=timezone.now(),
             )
+
+    def seed_pending_invite(self, participant):
+        host = User.objects.get(username="jordan.lee@example.com")
+        start = timezone.localdate() + datetime.timedelta(days=60)
+        trip = upsert_first(
+            Trip,
+            lookup={"organizer": host, "destination": INVITE_TRIP_DESTINATION},
+            values={
+                "description": "Pastéis, trams, and fado. Join if you can!",
+                "start_date": start,
+                "end_date": start + datetime.timedelta(days=4),
+                "budget": 1500,
+            },
+        )
+        Membership.objects.update_or_create(
+            trip=trip,
+            user=host,
+            defaults={"role": Membership.Role.ORGANIZER, "rsvp": Membership.Rsvp.YES},
+        )
+        # get_or_create, so re-seeding never undoes a grader's reply to the invite.
+        Membership.objects.get_or_create(
+            trip=trip,
+            user=participant,
+            defaults={"role": Membership.Role.PARTICIPANT, "rsvp": Membership.Rsvp.PENDING},
+        )
