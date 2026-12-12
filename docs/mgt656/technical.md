@@ -78,12 +78,29 @@ live updates with htmx. Each section is filled in when the item ships.
   badge and "Suggested by AI"; approve or reject them. The counter next to the button
   shows how many generations are left today.
 
-## 3. Live updates with htmx (planned)
+## 3. Live updates with htmx (not shipped)
+
+- **Status:** planned as [#21](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/21)
+  but not built by the Sprint 4 deadline. Itinerary suggestions, approvals, and RSVPs
+  currently use normal form posts with a full page reload.
 
 ## Testing strategy
 
 - Django `TestCase` tests per app: views (incl. permissions), forms, management commands.
 - A/B page: every case required by the spec (`abtest/tests/test_abtest.py`).
+- Permissions are tested on every page that changes data: the organizer, a participant
+  (403), someone not on the trip (404), and a logged-out visitor (redirect to login).
+- Itinerary (`trips/tests/test_itinerary_items.py`, `test_itinerary_proposals.py`,
+  `test_itinerary_approvals.py`): adding, editing, and removing items; each kind of
+  suggestion; approving and rejecting; dates outside the trip; and that an older suggestion
+  can't undo an approved change.
+- RSVP and availability (`trips/tests/test_trip_respond.py`), dashboard
+  (`trips/tests/test_dashboard.py`), friends (`friends/tests/test_friends.py`), and friend
+  profiles (`accounts/tests/test_traveler_profile.py`), including who may see a profile.
+- Seed (`accounts/tests/test_accounts.py`): running it twice creates no duplicates, and it
+  doesn't fail when graders have added items, trips, or suggestions that match the seeded
+  ones. This matters because the seed runs on every deploy.
+- CI runs the whole suite on Postgres 16, plus lint, a migrations check, and the seed twice.
 - AI itinerary (`trips/tests/test_ai_itinerary.py`): `httpx.post` is replaced with a fake
   in every test (an unmocked call fails the test), so tests never reach OpenRouter and need
   no key. They cover success, the request format, the prompt contents, dropping items
