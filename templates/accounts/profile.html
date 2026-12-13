@@ -2,8 +2,13 @@
 {% block title %}Your travel profile{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-lg-8">
-  <div class="card shadow-sm"><div class="card-body">
-    <h1 class="h4 mb-3">Your travel profile</h1>
+  <div class="tp-page-header">
+    <div>
+      <h1 class="h2">Your travel profile</h1>
+      <p class="text-muted mb-0">Friends and the AI itinerary use this to plan trips you'll enjoy.</p>
+    </div>
+  </div>
+  <div class="card shadow-sm"><div class="card-body p-4">
     <form method="post">
       {% include "accounts/_form.html" %}
       <button class="btn btn-primary" type="submit">Save profile</button>

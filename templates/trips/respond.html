@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% load friend_tags %}
+{% load friend_tags form_ui %}
 {% block title %}Respond: {{ trip.destination }}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8">
     <a class="small" href="{% url 'trip_detail' trip.pk %}">&larr; Back to {{ trip.destination }}</a>
-    <h1 class="h3 mt-2">{% if form.asks_rsvp %}Can you come to {{ trip.destination }}?{% else %}Your availability for {{ trip.destination }}{% endif %}</h1>
+    <h1 class="h2 mt-2">{% if form.asks_rsvp %}Can you come to {{ trip.destination }}?{% else %}Your availability for {{ trip.destination }}{% endif %}</h1>
     <p class="text-muted">
       {% if trip.start_date %}{{ trip.start_date|date:"M j" }}&ndash;{{ trip.end_date|date:"M j, Y" }}{% else %}Dates TBD{% endif %}
       &middot; Organized by {{ trip.organizer|traveler_name }}
     </p>
-    <form method="post" action="{% url 'trip_respond' trip.pk %}" class="card shadow-sm"><div class="card-body">
+    <form method="post" action="{% url 'trip_respond' trip.pk %}" class="card shadow-sm"><div class="card-body p-4">
       {% csrf_token %}
       {% if form.non_field_errors %}
       <div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>
@@ -30,7 +30,7 @@
       </fieldset>
       <div class="mb-3">
         <label class="form-label" for="{{ form.rsvp_condition.id_for_label }}">{{ form.rsvp_condition.label }}</label>
-        {{ form.rsvp_condition }}
+        {{ form.rsvp_condition|styled }}
         <div class="form-text">{{ form.rsvp_condition.help_text }}</div>
         {% for error in form.rsvp_condition.errors %}
         <div class="text-danger small">{{ error }}</div>

@@ -3,19 +3,19 @@
 {% block title %}{{ other|traveler_name }}'s travel profile{% endblock %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-lg-8">
-  <div class="card shadow-sm"><div class="card-body">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-      <h1 class="h4 mb-0">{{ other|traveler_name }}</h1>
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div class="d-flex align-items-center gap-3"><span class="tp-avatar" aria-hidden="true">{{ other|traveler_name|first|upper }}</span><h1 class="h3 mb-0">{{ other|traveler_name }}</h1></div>
       {% if is_friend %}<span class="badge text-bg-success">Friends</span>{% endif %}
     </div>
     <dl class="row mb-0">
-      <dt class="col-sm-4">Home city</dt>
+      <dt class="col-sm-4 text-muted fw-semibold">Home city</dt>
       <dd class="col-sm-8">{{ other_profile.home_city|default:"Not shared yet" }}</dd>
-      <dt class="col-sm-4">Interests</dt>
+      <dt class="col-sm-4 text-muted fw-semibold">Interests</dt>
       <dd class="col-sm-8">{{ other_profile.interests|default:"Not shared yet"|linebreaksbr }}</dd>
-      <dt class="col-sm-4">Wishlist destinations</dt>
+      <dt class="col-sm-4 text-muted fw-semibold">Wishlist destinations</dt>
       <dd class="col-sm-8">{{ other_profile.wishlist_destinations|default:"Not shared yet"|linebreaksbr }}</dd>
-      <dt class="col-sm-4">Trip preferences</dt>
+      <dt class="col-sm-4 text-muted fw-semibold">Trip preferences</dt>
       <dd class="col-sm-8 mb-0">{{ other_profile.trip_preferences|default:"Not shared yet"|linebreaksbr }}</dd>
     </dl>
   </div></div>
