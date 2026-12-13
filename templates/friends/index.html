@@ -2,9 +2,14 @@
 {% load friend_tags %}
 {% block title %}Friends{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Friends</h1>
+<div class="tp-page-header">
+  <div>
+    <h1 class="h2">Friends</h1>
+    <p class="text-muted mb-0">Find people you know so you can invite them on trips.</p>
+  </div>
+</div>
 
-<form method="get" action="{% url 'friends' %}" class="mb-4" role="search">
+<form method="get" action="{% url 'friends' %}" class="card shadow-sm card-body mb-4" role="search">
   <label for="friend-search" class="form-label">Find travelers by name or email</label>
   <div class="input-group">
     <input id="friend-search" type="search" name="q" value="{{ q }}" class="form-control" placeholder="e.g. Max or max@example.com">
@@ -19,9 +24,12 @@
   <ul class="list-group shadow-sm">
     {% for r in results %}
     <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div>
+      <div class="d-flex align-items-center gap-3">
+        <span class="tp-avatar" aria-hidden="true">{{ r.user|traveler_name|first|upper }}</span>
+        <div>
         {% if r.state == "friends" %}<a class="fw-semibold" href="{% url 'traveler_profile' r.user.pk %}">{{ r.user|traveler_name }}</a>{% else %}<strong>{{ r.user|traveler_name }}</strong>{% endif %}
         {% with city=r.user|home_city %}{% if city %}<div class="small text-muted">{{ city }}</div>{% endif %}{% endwith %}
+        </div>
       </div>
       {% if r.state == "friends" %}
         <span class="badge text-bg-success">Friends</span>
@@ -51,9 +59,12 @@
     <ul class="list-group shadow-sm mb-3">
       {% for fr in incoming %}
       <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
+        <div class="d-flex align-items-center gap-3">
+          <span class="tp-avatar" aria-hidden="true">{{ fr.from_user|traveler_name|first|upper }}</span>
+          <div>
           <strong>{{ fr.from_user|traveler_name }}</strong>
           {% with city=fr.from_user|home_city %}{% if city %}<div class="small text-muted">{{ city }}</div>{% endif %}{% endwith %}
+          </div>
         </div>
         <div class="d-flex gap-2">
           <form method="post" action="{% url 'friend_request_accept' fr.pk %}">{% csrf_token %}
@@ -83,9 +94,12 @@
     <ul class="list-group shadow-sm">
       {% for friend in friends %}
       <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
+        <div class="d-flex align-items-center gap-3">
+          <span class="tp-avatar" aria-hidden="true">{{ friend|traveler_name|first|upper }}</span>
+          <div>
           <a class="fw-semibold" href="{% url 'traveler_profile' friend.pk %}">{{ friend|traveler_name }}</a>
           {% with city=friend|home_city %}{% if city %}<div class="small text-muted">{{ city }}</div>{% endif %}{% endwith %}
+          </div>
         </div>
         <form method="post" action="{% url 'friend_remove' friend.pk %}" onsubmit="return confirm('Remove this friend?');">{% csrf_token %}
           <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Not allowed{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-lg-8">
-  <div class="alert alert-danger">
-    <h1 class="h4">You can't do that</h1>
-    <p class="mb-0">{{ exception|default:"You don't have permission to do this." }}</p>
+<div class="row justify-content-center"><div class="col-lg-7">
+  <div class="tp-empty">
+    <div class="tp-empty-icon" aria-hidden="true">🔒</div>
+    <h1 class="h3">You can't do that</h1>
+    <p class="text-muted">{{ exception|default:"You don't have permission to do this." }}</p>
+    <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Back to my trips</a>
   </div>
-  <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Back to my trips</a>
 </div></div>
 {% endblock %}
