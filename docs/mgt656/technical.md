@@ -78,11 +78,66 @@ live updates with htmx. Each section is filled in when the item ships.
   badge and "Suggested by AI"; approve or reject them. The counter next to the button
   shows how many generations are left today.
 
-## 3. Live updates with htmx (not shipped)
+## 3. Live updates with htmx (final submission week)
 
-- **Status:** planned as [#21](https://github.com/natashapirani5/MGT656Project-nervous-newt/issues/21)
-  but not built by the Sprint 4 deadline. Itinerary suggestions, approvals, and RSVPs
-  currently use normal form posts with a full page reload.
+- **What:** on a trip page, the main actions update only their part of the page, with no
+  full reload, using [htmx](https://htmx.org) 2.0.11 (served from our own static files,
+  `static/js/htmx.min.js`, not a CDN):
+  - **Approve / Reject / Withdraw** a suggestion: the itinerary section refreshes in place
+    with a confirmation message.
+  - **Suggest an item** (participants): the form opens on the trip page. On success the new
+    suggestion appears in the itinerary and the form clears; mistakes (e.g. a missing title,
+    a date outside the trip) show next to the fields and keep what was typed.
+  - **RSVP and availability:** the "Your response" form is in the sidebar. Saving updates
+    "Your response", "Who's going" and "Which days work" together, and removes the
+    "You're invited" banner once the person has answered.
+- **How it works:** each form has both a normal `action` and an `hx-post` to the same URL.
+  The view checks the `HX-Request` header: htmx gets back only the HTML for that section
+  (a template partial, e.g. `trips/_itinerary.html`), and other sections that changed are
+  sent alongside it as htmx out-of-band swaps; a normal post still redirects. So **with
+  JavaScript off everything still works**, with a full page reload. Permission checks are
+  the same for both.
+- **Two people on the page at once:** the page keeps a short version code of the trip's
+  state (a hash of the items, suggestions, RSVPs, availability and trip details;
+  `trips/live.py`, no extra database column). While the tab is visible it asks
+  `/trips/<id>/version/` every 30 seconds whether that code is still current; if another
+  member has changed the trip, a **"This page is out of date… Refresh"** banner appears. It
+  never reloads by itself, so nobody loses what they are typing. Each live action sends
+  the page's code (`X-Trip-Version` header) and gets the new one back, so a person's own
+  changes never trigger the banner.
+- **Failure handling:**
+  - Acting on a suggestion someone already approved, rejected or withdrew shows "That
+    suggestion was already approved, rejected, or withdrawn…" and the current itinerary,
+    instead of a Not Found page.
+  - If a live update fails (server error) or the server can't be reached, a red notice
+    says the change wasn't saved and offers Refresh (`static/js/live.js`). The background
+    check stays silent when it fails (e.g. while the free Render server wakes up).
+  - If the person's login expired, their next click goes to the login page and returns to
+    the trip afterwards, instead of pasting the login page into the trip page.
+  - Double clicks: each button is disabled while its request is in flight
+    (`hx-disabled-elt`).
+- **Known limits (deliberate):** updates are not pushed instantly to other people's
+  screens; they see the banner within about 30 seconds and refresh. Instant push would
+  need WebSockets (Django Channels plus Redis), which is out of proportion for a trip
+  planner on a free hosting plan. The organizer's own add/edit/remove pages and the AI
+  button still use normal page loads.
+- **Files:** `trips/views.py` (`_is_htmx`, `_itinerary_context`, `_itinerary_response`,
+  `_response_context`, `propose_add`, `trip_respond`, `proposal_*`, `trip_version`),
+  `trips/live.py`, `static/js/live.js`, `templates/trips/_itinerary.html`,
+  `_suggest_form.html`, `_response_panel.html`, `_respond_fields.html`,
+  `_invite_banner.html`, `_trip_watch.html`, `templates/_messages.html`,
+  `trips/tests/test_live_updates.py`
+- **PRs:** #21's PR (see the issue)
+- **See it working (staging):**
+  1. Log in as the participant (`member@example.com`), open the Montreal trip, click
+     **Suggest an item**, leave the title empty to see the error, then send one: it
+     appears in the itinerary without the page reloading. Change your RSVP in the sidebar
+     and watch "Who's going" update.
+  2. In a second browser (or a private window) log in as the organizer
+     (`admin@example.com`) and approve that suggestion: the itinerary updates in place.
+  3. Back in the participant's window, within 30 seconds the "This page is out of date"
+     banner appears. Click **Withdraw** on the suggestion before refreshing: it explains
+     that it was already approved.
 
 ## Testing strategy
 
@@ -107,8 +162,18 @@ live updates with htmx. Each section is filled in when the item ships.
   outside the trip dates and malformed items, retry then success, timeouts, the service
   being down, error responses, unusable answers, a missing key, no partial saves,
   permissions, and the daily limit (including the reset and that failures don't count).
+- Live updates (`trips/tests/test_live_updates.py`): each action is tested twice, as an
+  htmx request (`HX-Request` header; checks that only the section comes back, with the
+  right message) and as a normal post (redirect), plus: errors keep what was typed, the
+  out-of-date banner (which changes alter the version code, the 30-second check, own
+  actions vs. someone else's), already-handled suggestions, and permissions for htmx
+  requests (participant 403, outsider 404, logged out redirected).
 - Not tested: the real model's answer quality, which we check by hand on staging.
-- Not yet tested: browser-level behavior (no Playwright yet).
+- Not in the automated suite: browser-level behavior (the JavaScript in
+  `static/js/live.js`, Bootstrap's open/close of the forms, htmx's swapping). We checked
+  these by hand during development with a Playwright script in a real browser (desktop
+  and phone sizes, JavaScript on and off, two users at once, simulated server errors and
+  lost connection), but it isn't committed or run in CI.
 
 ![Events tab – view 1](sprints/img/Issue40proof1.png)
 ![Events tab – view 2](sprints/img/Issue40proof2.png)
