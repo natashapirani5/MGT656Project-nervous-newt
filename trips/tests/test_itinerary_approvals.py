@@ -169,8 +169,11 @@ class ApproveTests(ApprovalTestBase):
         self.assertFalse(self.exists(self.item))
 
     def test_approved_items_cannot_be_approved_or_rejected_again(self):
+        # #21: a friendly "already handled" message instead of a Not Found page.
         for url in (self.approve_url(self.item), self.reject_url(self.item)):
-            self.assertEqual(self.client.post(url).status_code, 404)
+            response = self.client.post(url, follow=True)
+            self.assertRedirects(response, self.detail_url)
+            self.assertContains(response, "already approved, rejected, or withdrawn")
         self.assertTrue(self.exists(self.item))
 
     def test_needs_post(self):

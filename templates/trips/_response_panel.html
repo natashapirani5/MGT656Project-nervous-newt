@@ -1,0 +1,80 @@
+{% load friend_tags %}{% comment %}
+The trip page sidebar's response sections (#21): "Your response" (with its form), "Who's
+going" and "Which days work". Saving the form with htmx swaps this whole piece, so all
+three update together. With JavaScript off the form posts normally and the page reloads.
+Expects the context built by trips.views._response_context.
+{% endcomment %}
+<div id="trip-response" hx-target="this" hx-swap="outerHTML">
+  {% if show_messages %}{% include "_messages.html" %}{% endif %}
+  <div class="card shadow-sm mb-3" id="your-response"><div class="card-body">
+    <h2 class="h6">Your response</h2>
+    {% if not is_organizer %}
+    <p class="small mb-1">RSVP: <span class="badge text-bg-secondary">{{ my_membership.get_rsvp_display }}</span></p>
+    {% if my_membership.rsvp_condition %}
+    <p class="small mb-1">Your condition: {{ my_membership.rsvp_condition }}</p>
+    {% endif %}
+    {% endif %}
+    {% if availability %}
+    <p class="small mb-2">You're available {{ my_available_days }} of {{ availability|length }} day{{ availability|length|pluralize }}.</p>
+    {% endif %}
+    {% if respond_form.asks_rsvp or respond_form.days %}
+    {% if not response_open %}
+    {# With JavaScript on, Bootstrap opens the form below instead of following the link. #}
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'trip_respond' trip.pk %}" data-bs-toggle="collapse" data-bs-target="#respond-panel" aria-controls="respond-panel" aria-expanded="false">{% if is_organizer %}Mark my availability{% else %}Change my response{% endif %}</a>
+    {% endif %}
+    <div id="respond-panel" class="collapse{% if response_open %} show{% endif %}">
+      <form method="post" action="{% url 'trip_respond' trip.pk %}" hx-post="{% url 'trip_respond' trip.pk %}" hx-disabled-elt="find button[type=submit]" class="mt-3">
+        {% csrf_token %}
+        {% with form=respond_form %}{% include "trips/_respond_fields.html" %}{% endwith %}
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-primary btn-sm" type="submit">Save my response</button>
+          {% if my_membership.rsvp != "pending" or is_organizer %}
+          <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#respond-panel">Close</button>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div></div>
+  <h2 class="h5 mt-4">Who's going</h2>
+  <ul class="list-group shadow-sm">
+    {% for m in memberships %}
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+      <div class="d-flex align-items-center gap-3 tp-member">
+        <span class="tp-avatar" aria-hidden="true">{{ m.user|traveler_name|first|upper }}</span>
+        <div>
+        {% if m.user_id == user.pk %}{{ m.user|traveler_name }} <span class="text-muted small">(you)</span>{% else %}<a href="{% url 'traveler_profile' m.user_id %}">{{ m.user|traveler_name }}</a>{% endif %}
+        <div class="small text-muted">{{ m.get_role_display }}{% if m.rsvp_condition %} &middot; {{ m.rsvp_condition }}{% endif %}</div>
+        </div>
+      </div>
+      <span class="badge text-bg-secondary tp-member-rsvp">{{ m.get_rsvp_display }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="card shadow-sm mt-3"><div class="card-body">
+    <h2 class="h6">Which days work</h2>
+    {% if availability %}
+    <p class="small text-muted">How many of the {{ memberships|length }} people on this trip can make each day.</p>
+    <ul class="list-group list-group-flush">
+      {% for d in availability %}
+      <li class="list-group-item px-0">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <span>{{ d.date|date:"D, M j" }}{% if d.is_best %} <span class="badge text-bg-success">most available</span>{% endif %}</span>
+          <span class="small">{{ d.available_count }} of {{ d.total }} available</span>
+        </div>
+        <div class="progress my-1" role="progressbar" aria-label="{{ d.date|date:'D, M j' }} availability" aria-valuenow="{{ d.percent }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
+          <div class="progress-bar bg-success" style="width: {{ d.percent }}%"></div>
+        </div>
+        <div class="small text-muted">
+          {% if d.available %}Can make it: {{ d.available|join:", " }}{% endif %}
+          {% if d.unavailable %}{% if d.available %} &middot; {% endif %}Can't: {{ d.unavailable|join:", " }}{% endif %}
+          {% if d.unanswered_count %}{% if d.available or d.unavailable %} &middot; {% endif %}{{ d.unanswered_count }} haven't said{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="small text-muted mb-0">Once the trip has dates, everyone can mark which days work for them.</p>
+    {% endif %}
+  </div></div>
+</div>

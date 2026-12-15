@@ -85,7 +85,9 @@ class InviteOverviewTests(RespondTestCase):
         self.assertContains(response, "Organized by Olive")
         self.assertContains(response, "Oscar")  # the other invitee
         self.assertContains(response, "Olive invited you.")
-        self.assertContains(response, f'href="{self.url}"')
+        # #21: the response form is on the trip page, open, and the banner jumps to it.
+        self.assertContains(response, f'action="{self.url}"')
+        self.assertContains(response, 'href="#your-response"')
 
     def test_invitee_finds_trip_from_trips_page_with_respond_prompt(self):
         self.client.force_login(self.invitee)

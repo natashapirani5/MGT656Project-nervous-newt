@@ -1,0 +1,76 @@
+{% comment %}
+The itinerary section of the trip page (#21). Buttons inside it post with htmx and the
+server answers with this same section, which replaces it in place; with JavaScript off
+they are ordinary forms and the whole page reloads. Expects the context built by
+trips.views._itinerary_context. With `oob`, htmx swaps it in alongside another
+response (used after a suggestion is sent from the form above it).
+{% endcomment %}
+<div id="itinerary" hx-target="this" hx-swap="outerHTML"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if show_messages %}{% include "_messages.html" %}{% endif %}
+{% if is_organizer and pending_count %}
+<div class="alert alert-warning py-2">
+  {{ pending_count }} suggestion{{ pending_count|pluralize }} waiting for your review. Look for the yellow <span class="badge text-bg-warning">proposed</span> badges below.
+</div>
+{% endif %}
+{% for day, items in days %}
+  <div class="card mb-3 shadow-sm">
+    <div class="card-header tp-day-header"><span class="tp-day-dot" aria-hidden="true"></span>{{ day|date:"l, M j" }}</div>
+    <ul class="list-group list-group-flush">
+      {% for item in items %}
+      <li class="list-group-item py-3{% if item.is_proposal %} tp-proposed{% endif %}">
+        <span class="text-muted me-2 tp-time">{{ item.time|time:"g:i A"|default:"—" }}</span>
+        <strong>{{ item.title }}</strong>
+        {% if item.location %}<span class="text-muted"> &middot; {{ item.location }}</span>{% endif %}
+        {% if item.is_proposal %}<span class="badge text-bg-warning ms-1">proposed</span>{% endif %}
+        {% if item.notes %}<div class="small text-muted mt-1">{{ item.notes }}</div>{% endif %}
+        {% if item.is_proposal %}<div class="small text-muted mt-1">Suggested by {{ item.suggested_by }}{% if not is_organizer %} &middot; <span class="fst-italic">Waiting for the organizer to approve</span>{% endif %}</div>{% endif %}
+        {% for change in item.pending_changes %}
+        <div class="small border-start border-3 border-warning ps-2 mt-2">
+          <span class="badge text-bg-warning">proposed</span>
+          {% if change.kind == "remove" %}
+            <strong>Remove this item</strong>, suggested by {{ change.suggested_by }}{% if change.notes %}: “{{ change.notes }}”{% endif %}
+          {% else %}
+            <strong>Change</strong> suggested by {{ change.suggested_by }}:
+            <ul class="mb-0 ps-3">
+              {% for label, old, new in change.changes %}<li>{{ label }}: <s class="text-muted">{{ old }}</s> &rarr; {{ new }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+          {% if is_organizer %}
+            {% include "trips/_review_buttons.html" with proposal=change %}
+          {% else %}
+          <div class="text-muted fst-italic">Waiting for the organizer to approve</div>
+          {% endif %}
+          {% if not is_organizer and change.proposed_by_id == user.id %}
+          <form method="post" action="{% url 'proposal_withdraw' trip.pk change.pk %}" hx-post="{% url 'proposal_withdraw' trip.pk change.pk %}" hx-disabled-elt="find button">{% csrf_token %}
+            <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if is_organizer and item.is_proposal %}
+          {% include "trips/_review_buttons.html" with proposal=item %}
+        {% endif %}
+        <div class="mt-1 d-flex flex-wrap gap-2">
+        {% if is_organizer %}
+          <a class="btn btn-link btn-sm p-0" href="{% url 'item_edit' trip.pk item.pk %}">Edit</a>
+          {% if not item.is_proposal %}<a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'item_delete' trip.pk item.pk %}">Remove</a>{% endif %}
+        {% elif not item.is_proposal %}
+          <a class="btn btn-link btn-sm p-0" href="{% url 'propose_edit' trip.pk item.pk %}">Suggest a change</a>
+          <a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'propose_remove' trip.pk item.pk %}">Suggest removing</a>
+        {% elif item.proposed_by_id == user.id %}
+          <form method="post" action="{% url 'proposal_withdraw' trip.pk item.pk %}" hx-post="{% url 'proposal_withdraw' trip.pk item.pk %}" hx-disabled-elt="find button">{% csrf_token %}
+            <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
+          </form>
+        {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+{% empty %}
+  <div class="tp-empty">
+    <div class="tp-empty-icon" aria-hidden="true">🗺️</div>
+    <p class="text-muted mb-0">No itinerary items yet.{% if is_organizer %} Add one, or generate a draft with AI.{% else %} Suggest the first idea!{% endif %}</p>
+  </div>
+{% endfor %}
+</div>

@@ -3,15 +3,16 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from friends.models import friends_of
 from friends.templatetags.friend_tags import traveler_name
 
-from . import ai
+from . import ai, live
 from .forms import (
     WISHLIST_DATALIST_ID,
     InviteForm,
@@ -139,9 +140,13 @@ def dashboard(request):
     return render(request, "trips/dashboard.html", {"trips": trips})
 
 
-@login_required
-def trip_detail(request, pk):
-    trip = _get_member_trip(request, pk)
+def _is_htmx(request):
+    """True when htmx sent the request, so it wants a piece of the page, not a whole page."""
+    return request.headers.get("HX-Request") == "true"
+
+
+def _itinerary_context(request, trip):
+    """What the itinerary section of the trip page needs (templates/trips/_itinerary.html)."""
     items = list(trip.itinerary_items.select_related("proposed_by__profile", "target"))
     # Change and removal proposals are shown under the item they're about, not as items.
     pending_by_target = {}
@@ -160,21 +165,41 @@ def trip_detail(request, pk):
         if item.kind == ItineraryItem.Kind.ADD:
             item.pending_changes = pending_by_target.get(item.pk, [])
             days.setdefault(item.date, []).append(item)
-    is_organizer = trip.is_organizer(request.user)
-    memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
-    my_membership = next(m for m in memberships if m.user_id == request.user.pk)
-    context = {
-        "pending_count": sum(1 for item in items if item.is_proposal),
+    return {
         "trip": trip,
-        "memberships": memberships,
-        "my_membership": my_membership,
-        "my_available_days": my_membership.availability.filter(
-            date__in=trip.days(), is_available=True
-        ).count(),
-        "availability": _availability_by_day(trip, memberships),
+        "is_organizer": trip.is_organizer(request.user),
+        "pending_count": sum(1 for item in items if item.is_proposal),
         "days": sorted(days.items()),
-        "is_organizer": is_organizer,
     }
+
+
+def _itinerary_response(request, trip):
+    """After an itinerary action: htmx gets the refreshed itinerary section (with the
+    action's message inside it); a normal form post is sent back to the trip page."""
+    if _is_htmx(request):
+        context = {**_itinerary_context(request, trip), "show_messages": True}
+        return render(request, "trips/_itinerary.html", context)
+    return redirect("trip_detail", pk=trip.pk)
+
+
+ALREADY_HANDLED = (
+    "That suggestion was already approved, rejected, or withdrawn, so nothing changed. "
+    "The itinerary below is up to date."
+)
+
+
+@login_required
+def trip_detail(request, pk):
+    trip = _get_member_trip(request, pk)
+    is_organizer = trip.is_organizer(request.user)
+    context = {
+        **_itinerary_context(request, trip),
+        **_response_context(request, trip),
+        "version": live.trip_version(trip),
+        "poll_seconds": live.POLL_SECONDS,
+    }
+    if not is_organizer:
+        context["suggest_form"] = _suggest_form(trip)
     if is_organizer:
         context["ai_usage"] = ai.daily_usage(request.user)
         context["ai_needs_dates"] = not (trip.start_date and trip.end_date)
@@ -187,7 +212,55 @@ def trip_detail(request, pk):
     return render(request, "trips/detail.html", context)
 
 
+def _response_context(request, trip, form=None):
+    """What the trip page's response sidebar needs (templates/trips/_response_panel.html):
+    the member's own answer and its form, who's going, and which days work.
+
+    `form` is a submitted form with errors to show again; otherwise a fresh one. The form
+    starts open for invitees who haven't answered yet, and whenever it has errors.
+    """
+    memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
+    my_membership = next(m for m in memberships if m.user_id == request.user.pk)
+    if form is None:
+        form = RespondForm(membership=my_membership)
+    pending = my_membership.rsvp == Membership.Rsvp.PENDING and not my_membership.is_organizer
+    return {
+        "trip": trip,
+        "is_organizer": trip.is_organizer(request.user),
+        "memberships": memberships,
+        "my_membership": my_membership,
+        "my_available_days": my_membership.availability.filter(
+            date__in=trip.days(), is_available=True
+        ).count(),
+        "availability": _availability_by_day(trip, memberships),
+        "respond_form": form,
+        "response_open": pending or form.is_bound,
+    }
+
+
+def _response_panel_response(request, trip, form=None):
+    """htmx answer for the response form: the refreshed sidebar sections, plus the invite
+    banner (swapped in where it already is) so it disappears once the person has answered."""
+    context = {**_response_context(request, trip, form), "show_messages": True}
+    html = render_to_string("trips/_response_panel.html", context, request=request)
+    html += render_to_string("trips/_invite_banner.html", {**context, "oob": True}, request=request)
+    return HttpResponse(html)
+
+
 @login_required
+def trip_version(request, pk):
+    """Polled by the trip page (#21, trips/live.py): has the trip changed since the version
+    the page shows? 204 (htmx does nothing) if not; otherwise the watcher with the
+    "out of date" banner. Members only."""
+    trip = _get_member_trip(request, pk)
+    seen = request.headers.get(live.HEADER)
+    if not seen or seen == live.trip_version(trip):
+        return HttpResponse(status=204)
+    return HttpResponse(live.render_watch(request, trip, seen, stale=True))
+
+
+@login_required
+@live.tracks_version
 def trip_respond(request, pk):
     """The signed-in member's own RSVP and availability (#16).
 
@@ -197,10 +270,16 @@ def trip_respond(request, pk):
     trip = _get_member_trip(request, pk)
     membership = get_object_or_404(Membership, trip=trip, user=request.user)
     form = RespondForm(request.POST if request.method == "POST" else None, membership=membership)
+    htmx = request.method == "POST" and _is_htmx(request)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Your response is saved. You can change it any time.")
+        if htmx:
+            return _response_panel_response(request, trip)
         return redirect("trip_detail", pk=trip.pk)
+    if htmx:
+        # Show the errors in the sidebar form, keeping what the person picked and typed.
+        return _response_panel_response(request, trip, form)
     return render(
         request, "trips/respond.html", {"trip": trip, "form": form, "membership": membership}
     )
@@ -306,10 +385,32 @@ def item_delete(request, pk, item_pk):
     return render(request, "trips/item_confirm_delete.html", {"trip": trip, "item": item})
 
 
+def _suggest_form(trip, data=None):
+    """The trip page's inline "Suggest an item" form. Its own ids (suggest_title, ...) keep
+    it from clashing with other forms on the page; field names match the separate page."""
+    return ItineraryItemForm(data, trip=trip, auto_id="suggest_%s")
+
+
+def _suggest_form_response(request, trip, form, refresh_itinerary=False):
+    """htmx answer for the inline suggestion form: the form itself (with errors, or empty with
+    a confirmation), plus optionally the refreshed itinerary, swapped in alongside it."""
+    context = {"trip": trip, "suggest_form": form, "suggest_open": True}
+    html = render_to_string("trips/_suggest_form.html", context, request=request)
+    if refresh_itinerary:
+        itinerary = {**_itinerary_context(request, trip), "oob": True}
+        html += render_to_string("trips/_itinerary.html", itinerary, request=request)
+    return HttpResponse(html)
+
+
 @login_required
+@live.tracks_version
 def propose_add(request, pk):
     trip = _get_participant_trip(request, pk)
-    form = ItineraryItemForm(request.POST or None, trip=trip)
+    htmx = request.method == "POST" and _is_htmx(request)
+    if htmx:
+        form = _suggest_form(trip, request.POST)
+    else:
+        form = ItineraryItemForm(request.POST or None, trip=trip)
     if request.method == "POST" and form.is_valid():
         proposal = form.save(commit=False)
         proposal.trip = trip
@@ -320,7 +421,14 @@ def propose_add(request, pk):
         messages.success(
             request, f"Suggested “{proposal.title}”. The organizer will approve or reject it."
         )
+        if htmx:
+            # An empty form with the confirmation, ready for the next idea.
+            return _suggest_form_response(
+                request, trip, _suggest_form(trip), refresh_itinerary=True
+            )
         return redirect("trip_detail", pk=trip.pk)
+    if htmx:
+        return _suggest_form_response(request, trip, form)
     return render(
         request,
         "trips/item_form.html",
@@ -408,11 +516,17 @@ def propose_remove(request, pk, item_pk):
 
 
 def _get_pending_proposal(trip, item_pk):
-    return get_object_or_404(
-        ItineraryItem.objects.select_related("target"),
-        pk=item_pk,
-        trip=trip,
-        status=ItineraryItem.Status.PROPOSED,
+    """The trip's pending suggestion, or None if it's gone or no longer pending (someone else
+    approved, rejected, or withdrew it while this person's page was open).
+
+    An item that belongs to a different trip is still a 404, as before.
+    """
+    if ItineraryItem.objects.filter(pk=item_pk).exclude(trip=trip).exists():
+        raise Http404("Suggestion not found")
+    return (
+        ItineraryItem.objects.select_related("target")
+        .filter(pk=item_pk, trip=trip, status=ItineraryItem.Status.PROPOSED)
+        .first()
     )
 
 
@@ -438,11 +552,15 @@ def _rebase_other_changes(target, before):
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_approve(request, pk, item_pk):
     """The organizer accepts a suggestion and it takes effect."""
     trip = _get_organizer_trip(request, pk, "approve suggestions")
     proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     Kind = ItineraryItem.Kind
 
     if proposal.kind != Kind.REMOVE and not trip.covers(proposal.date):
@@ -451,7 +569,7 @@ def proposal_approve(request, pk, item_pk):
             f"“{proposal.title}” is on {proposal.date:%b} {proposal.date.day}, outside the "
             "trip dates. Reject it, or change the trip dates first.",
         )
-        return redirect("trip_detail", pk=trip.pk)
+        return _itinerary_response(request, trip)
 
     with transaction.atomic():
         if proposal.kind == Kind.ADD:
@@ -472,33 +590,39 @@ def proposal_approve(request, pk, item_pk):
             # Deleting the item also deletes every proposal about it, including this one.
             proposal.target.delete()
             messages.success(request, f"Approved: removed “{title}” from the itinerary.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_reject(request, pk, item_pk):
     """The organizer turns down a suggestion; the itinerary stays as it is."""
     trip = _get_organizer_trip(request, pk, "reject suggestions")
     proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     proposal.delete()
     messages.info(request, "Suggestion rejected. The itinerary is unchanged.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_withdraw(request, pk, item_pk):
     """A participant takes back one of their own pending suggestions."""
     trip = _get_member_trip(request, pk)
-    proposal = get_object_or_404(
-        ItineraryItem, pk=item_pk, trip=trip, status=ItineraryItem.Status.PROPOSED
-    )
+    proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     if proposal.proposed_by_id != request.user.id:
         raise PermissionDenied("You can only withdraw your own suggestions.")
     proposal.delete()
     messages.success(request, "Suggestion withdrawn.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required

@@ -41,16 +41,18 @@
 </nav>
 {% endwith %}
 <main class="container pb-5">
-  {% if messages %}
-  <div class="tp-messages">
-    {% for message in messages %}
-      <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button></div>
-    {% endfor %}
+  {% include "_messages.html" %}
+  {# Filled in by static/js/live.js when a live update fails (#21). #}
+  <div id="live-error" class="alert alert-danger d-flex justify-content-between align-items-start gap-2 tp-live-error" role="alert" hidden>
+    <span data-message></span>
+    <a class="btn btn-danger btn-sm" href="">Refresh</a>
   </div>
-  {% endif %}
   {% block content %}{% endblock %}
 </main>
 {% include "_flight_path.html" %}
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{# htmx (#21): swaps one part of a page instead of reloading it. Served from our own static files. #}
+<script src="{% static 'js/htmx.min.js' %}"></script>
+<script src="{% static 'js/live.js' %}"></script>
 </body>
 </html>

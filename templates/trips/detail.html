@@ -17,19 +17,17 @@
 </p>
 {% if trip.description %}<p class="mb-0">{{ trip.description }}</p>{% endif %}
 </section>
-{% if not is_organizer and my_membership.rsvp == "pending" %}
-<div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
-  <span>{{ trip.organizer|traveler_name }} invited you. Let the group know if you're coming and which days work.</span>
-  <a class="btn btn-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">Respond to invite</a>
-</div>
-{% endif %}
+{% include "trips/_trip_watch.html" %}
+{% include "trips/_invite_banner.html" %}
 <div class="row g-4">
   <div class="col-lg-8">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
       <h2 class="h4 mb-0">Itinerary</h2>
       {% if is_organizer %}<a class="btn btn-primary btn-sm" href="{% url 'item_add' trip.pk %}">Add item</a>
-      {% else %}<a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}">Suggest an item</a>{% endif %}
+      {% else %}{# With JavaScript on, Bootstrap opens the form below instead of following the link. #}
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}" data-bs-toggle="collapse" data-bs-target="#suggest-panel" aria-controls="suggest-panel" aria-expanded="false">Suggest an item</a>{% endif %}
     </div>
+    {% if not is_organizer %}{% include "trips/_suggest_form.html" %}{% endif %}
     {% if is_organizer %}
     <div class="card shadow-sm mb-3"><div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
       <span class="badge tp-ai-badge" aria-hidden="true">✨ AI</span>
@@ -43,128 +41,10 @@
       </span>
     </div></div>
     {% endif %}
-    {% if is_organizer and pending_count %}
-    <div class="alert alert-warning py-2">
-      {{ pending_count }} suggestion{{ pending_count|pluralize }} waiting for your review. Look for the yellow <span class="badge text-bg-warning">proposed</span> badges below.
-    </div>
-    {% endif %}
-    {% for day, items in days %}
-      <div class="card mb-3 shadow-sm">
-        <div class="card-header tp-day-header"><span class="tp-day-dot" aria-hidden="true"></span>{{ day|date:"l, M j" }}</div>
-        <ul class="list-group list-group-flush">
-          {% for item in items %}
-          <li class="list-group-item py-3{% if item.is_proposal %} tp-proposed{% endif %}">
-            <span class="text-muted me-2 tp-time">{{ item.time|time:"g:i A"|default:"—" }}</span>
-            <strong>{{ item.title }}</strong>
-            {% if item.location %}<span class="text-muted"> &middot; {{ item.location }}</span>{% endif %}
-            {% if item.is_proposal %}<span class="badge text-bg-warning ms-1">proposed</span>{% endif %}
-            {% if item.notes %}<div class="small text-muted mt-1">{{ item.notes }}</div>{% endif %}
-            {% if item.is_proposal %}<div class="small text-muted mt-1">Suggested by {{ item.suggested_by }}{% if not is_organizer %} &middot; <span class="fst-italic">Waiting for the organizer to approve</span>{% endif %}</div>{% endif %}
-            {% for change in item.pending_changes %}
-            <div class="small border-start border-3 border-warning ps-2 mt-2">
-              <span class="badge text-bg-warning">proposed</span>
-              {% if change.kind == "remove" %}
-                <strong>Remove this item</strong>, suggested by {{ change.suggested_by }}{% if change.notes %}: “{{ change.notes }}”{% endif %}
-              {% else %}
-                <strong>Change</strong> suggested by {{ change.suggested_by }}:
-                <ul class="mb-0 ps-3">
-                  {% for label, old, new in change.changes %}<li>{{ label }}: <s class="text-muted">{{ old }}</s> &rarr; {{ new }}</li>{% endfor %}
-                </ul>
-              {% endif %}
-              {% if is_organizer %}
-                {% include "trips/_review_buttons.html" with proposal=change %}
-              {% else %}
-              <div class="text-muted fst-italic">Waiting for the organizer to approve</div>
-              {% endif %}
-              {% if not is_organizer and change.proposed_by_id == user.id %}
-              <form method="post" action="{% url 'proposal_withdraw' trip.pk change.pk %}">{% csrf_token %}
-                <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
-              </form>
-              {% endif %}
-            </div>
-            {% endfor %}
-            {% if is_organizer and item.is_proposal %}
-              {% include "trips/_review_buttons.html" with proposal=item %}
-            {% endif %}
-            <div class="mt-1 d-flex flex-wrap gap-2">
-            {% if is_organizer %}
-              <a class="btn btn-link btn-sm p-0" href="{% url 'item_edit' trip.pk item.pk %}">Edit</a>
-              {% if not item.is_proposal %}<a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'item_delete' trip.pk item.pk %}">Remove</a>{% endif %}
-            {% elif not item.is_proposal %}
-              <a class="btn btn-link btn-sm p-0" href="{% url 'propose_edit' trip.pk item.pk %}">Suggest a change</a>
-              <a class="btn btn-link btn-sm p-0 text-danger" href="{% url 'propose_remove' trip.pk item.pk %}">Suggest removing</a>
-            {% elif item.proposed_by_id == user.id %}
-              <form method="post" action="{% url 'proposal_withdraw' trip.pk item.pk %}">{% csrf_token %}
-                <button class="btn btn-link btn-sm p-0 text-secondary" type="submit">Withdraw my suggestion</button>
-              </form>
-            {% endif %}
-            </div>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% empty %}
-      <div class="tp-empty">
-        <div class="tp-empty-icon" aria-hidden="true">🗺️</div>
-        <p class="text-muted mb-0">No itinerary items yet.{% if is_organizer %} Add one, or generate a draft with AI.{% else %} Suggest the first idea!{% endif %}</p>
-      </div>
-    {% endfor %}
+    {% include "trips/_itinerary.html" %}
   </div>
   <div class="col-lg-4">
-    <div class="card shadow-sm mb-3"><div class="card-body">
-      <h2 class="h6">Your response</h2>
-      {% if not is_organizer %}
-      <p class="small mb-1">RSVP: <span class="badge text-bg-secondary">{{ my_membership.get_rsvp_display }}</span></p>
-      {% if my_membership.rsvp_condition %}
-      <p class="small mb-1">Your condition: {{ my_membership.rsvp_condition }}</p>
-      {% endif %}
-      {% endif %}
-      {% if availability %}
-      <p class="small mb-2">You're available {{ my_available_days }} of {{ availability|length }} day{{ availability|length|pluralize }}.</p>
-      {% endif %}
-      <a class="btn btn-outline-primary btn-sm" href="{% url 'trip_respond' trip.pk %}">{% if is_organizer %}Mark my availability{% elif my_membership.rsvp == 'pending' %}Respond to invite{% else %}Change my response{% endif %}</a>
-    </div></div>
-    <h2 class="h5 mt-4">Who's going</h2>
-    <ul class="list-group shadow-sm">
-      {% for m in memberships %}
-      <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-3 tp-member">
-          <span class="tp-avatar" aria-hidden="true">{{ m.user|traveler_name|first|upper }}</span>
-          <div>
-          {% if m.user_id == user.pk %}{{ m.user|traveler_name }} <span class="text-muted small">(you)</span>{% else %}<a href="{% url 'traveler_profile' m.user_id %}">{{ m.user|traveler_name }}</a>{% endif %}
-          <div class="small text-muted">{{ m.get_role_display }}{% if m.rsvp_condition %} &middot; {{ m.rsvp_condition }}{% endif %}</div>
-          </div>
-        </div>
-        <span class="badge text-bg-secondary tp-member-rsvp">{{ m.get_rsvp_display }}</span>
-      </li>
-      {% endfor %}
-    </ul>
-    <div class="card shadow-sm mt-3"><div class="card-body">
-      <h2 class="h6">Which days work</h2>
-      {% if availability %}
-      <p class="small text-muted">How many of the {{ memberships|length }} people on this trip can make each day.</p>
-      <ul class="list-group list-group-flush">
-        {% for d in availability %}
-        <li class="list-group-item px-0">
-          <div class="d-flex justify-content-between align-items-center gap-2">
-            <span>{{ d.date|date:"D, M j" }}{% if d.is_best %} <span class="badge text-bg-success">most available</span>{% endif %}</span>
-            <span class="small">{{ d.available_count }} of {{ d.total }} available</span>
-          </div>
-          <div class="progress my-1" role="progressbar" aria-label="{{ d.date|date:'D, M j' }} availability" aria-valuenow="{{ d.percent }}" aria-valuemin="0" aria-valuemax="100" style="height: 6px">
-            <div class="progress-bar bg-success" style="width: {{ d.percent }}%"></div>
-          </div>
-          <div class="small text-muted">
-            {% if d.available %}Can make it: {{ d.available|join:", " }}{% endif %}
-            {% if d.unavailable %}{% if d.available %} &middot; {% endif %}Can't: {{ d.unavailable|join:", " }}{% endif %}
-            {% if d.unanswered_count %}{% if d.available or d.unavailable %} &middot; {% endif %}{{ d.unanswered_count }} haven't said{% endif %}
-          </div>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="small text-muted mb-0">Once the trip has dates, everyone can mark which days work for them.</p>
-      {% endif %}
-    </div></div>
+    {% include "trips/_response_panel.html" %}
     {% if is_organizer %}
     <div class="card shadow-sm mt-3"><div class="card-body">
       <h2 class="h6">Invite friends</h2>
