@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from friends.models import friends_of
 from friends.templatetags.friend_tags import traveler_name
 
-from . import ai
+from . import ai, live
 from .forms import (
     WISHLIST_DATALIST_ID,
     InviteForm,
@@ -192,7 +192,12 @@ ALREADY_HANDLED = (
 def trip_detail(request, pk):
     trip = _get_member_trip(request, pk)
     is_organizer = trip.is_organizer(request.user)
-    context = {**_itinerary_context(request, trip), **_response_context(request, trip)}
+    context = {
+        **_itinerary_context(request, trip),
+        **_response_context(request, trip),
+        "version": live.trip_version(trip),
+        "poll_seconds": live.POLL_SECONDS,
+    }
     if not is_organizer:
         context["suggest_form"] = _suggest_form(trip)
     if is_organizer:
@@ -243,6 +248,19 @@ def _response_panel_response(request, trip, form=None):
 
 
 @login_required
+def trip_version(request, pk):
+    """Polled by the trip page (#21, trips/live.py): has the trip changed since the version
+    the page shows? 204 (htmx does nothing) if not; otherwise the watcher with the
+    "out of date" banner. Members only."""
+    trip = _get_member_trip(request, pk)
+    seen = request.headers.get(live.HEADER)
+    if not seen or seen == live.trip_version(trip):
+        return HttpResponse(status=204)
+    return HttpResponse(live.render_watch(request, trip, seen, stale=True))
+
+
+@login_required
+@live.tracks_version
 def trip_respond(request, pk):
     """The signed-in member's own RSVP and availability (#16).
 
@@ -385,6 +403,7 @@ def _suggest_form_response(request, trip, form, refresh_itinerary=False):
 
 
 @login_required
+@live.tracks_version
 def propose_add(request, pk):
     trip = _get_participant_trip(request, pk)
     htmx = request.method == "POST" and _is_htmx(request)
@@ -533,6 +552,7 @@ def _rebase_other_changes(target, before):
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_approve(request, pk, item_pk):
     """The organizer accepts a suggestion and it takes effect."""
@@ -574,6 +594,7 @@ def proposal_approve(request, pk, item_pk):
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_reject(request, pk, item_pk):
     """The organizer turns down a suggestion; the itinerary stays as it is."""
@@ -588,6 +609,7 @@ def proposal_reject(request, pk, item_pk):
 
 
 @login_required
+@live.tracks_version
 @require_POST
 def proposal_withdraw(request, pk, item_pk):
     """A participant takes back one of their own pending suggestions."""

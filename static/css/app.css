@@ -754,3 +754,16 @@ a:focus-visible,
 .tp-flight-plane {
   fill: var(--tp-accent);
 }
+
+/* Live updates (#21): out-of-date banner and failed-update notice stay in view while
+   scrolling, just under the sticky navbar. */
+.tp-stale-banner,
+.tp-live-error {
+  position: sticky;
+  top: 4.75rem;
+  z-index: 1010;
+  box-shadow: var(--tp-shadow);
+}
+.tp-live-error[hidden] {
+  display: none !important;
+}

@@ -1,0 +1,18 @@
+{% comment %}
+Watches for changes by other members while the trip page is open (#21, trips/live.py).
+`data-version` is the code of the trip's state this page shows; static/js/live.js sends it
+with every htmx request. While the tab is visible, this element asks the server every
+{{ poll_seconds }} seconds (and when the tab comes back into view) whether it is still current.
+The server answers "nothing changed" (204, nothing happens) or sends this element back with
+the banner shown. Once shown, it stops asking: the banner stays until the page is refreshed.
+{% endcomment %}
+<div id="trip-watch" data-version="{{ version }}"{% if oob %} hx-swap-oob="true"{% endif %}{% if not stale %}
+     hx-get="{% url 'trip_version' trip.pk %}" hx-swap="outerHTML" hx-target="this"
+     hx-trigger="every {{ poll_seconds }}s [document.visibilityState === 'visible'], visibilitychange[document.visibilityState === 'visible'] from:document"{% endif %}>
+{% if stale %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 tp-stale-banner" role="status">
+  <span><strong>This page is out of date.</strong> Someone made changes since you opened it.</span>
+  <a class="btn btn-warning btn-sm" href="{% url 'trip_detail' trip.pk %}">Refresh</a>
+</div>
+{% endif %}
+</div>

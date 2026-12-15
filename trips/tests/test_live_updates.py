@@ -6,7 +6,8 @@ with only the itinerary section (templates/trips/_itinerary.html) instead of a r
 
 from django.urls import reverse
 
-from trips.models import ItineraryItem, Membership
+from trips import live
+from trips.models import Availability, ItineraryItem, Membership, Trip
 from trips.tests.test_itinerary_approvals import ApprovalTestBase
 from trips.tests.test_trip_respond import RespondTestCase, day_field
 
@@ -360,3 +361,142 @@ class RespondLiveTests(RespondTestCase):
         self.other_m.refresh_from_db()
         self.assertEqual(self.other_m.rsvp, Membership.Rsvp.PENDING)
         self.assertFalse(self.answers(self.other_m))
+
+
+class OutOfDateTests(LiveUpdateTestBase):
+    """Step 9: the "This page is out of date" banner (trips/live.py)."""
+
+    BANNER = "This page is out of date."
+
+    def setUp(self):
+        super().setUp()
+        self.version_url = reverse("trip_version", args=[self.trip.pk])
+
+    def version(self):
+        return live.trip_version(self.trip)
+
+    def poll(self, seen):
+        return self.client.get(self.version_url, HTTP_X_TRIP_VERSION=seen)
+
+    def test_page_carries_its_version_and_polls_while_visible(self):
+        self.client.force_login(self.participant)
+        response = self.client.get(self.detail_url)
+        self.assertContains(response, f'id="trip-watch" data-version="{self.version()}"')
+        self.assertContains(response, f'hx-get="{self.version_url}"')
+        self.assertContains(response, "every 30s [document.visibilityState === 'visible']")
+        self.assertContains(response, "/static/js/live.js")
+        self.assertNotContains(response, self.BANNER)
+
+    def test_version_changes_with_everything_the_page_shows(self):
+        changes = [
+            lambda: ItineraryItem.objects.filter(pk=self.add.pk).update(status=Status.APPROVED),
+            lambda: self.edit.delete(),
+            lambda: ItineraryItem.objects.filter(pk=self.item.pk).update(notes="Bring cash"),
+            lambda: Membership.objects.filter(user=self.participant).update(
+                rsvp=Membership.Rsvp.NO
+            ),
+            lambda: Availability.objects.create(
+                membership=Membership.objects.get(user=self.participant),
+                date=self.trip.start_date,
+                is_available=False,
+            ),
+            lambda: Trip.objects.filter(pk=self.trip.pk).update(description="New plan"),
+        ]
+        seen = {self.version()}
+        for change in changes:
+            change()
+            self.trip.refresh_from_db()
+            current = self.version()
+            self.assertNotIn(current, seen)
+            seen.add(current)
+
+    def test_version_is_stable_when_nothing_changes(self):
+        self.assertEqual(self.version(), self.version())
+
+    def test_poll_says_nothing_when_page_is_current(self):
+        self.client.force_login(self.participant)
+        response = self.poll(self.version())
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+
+    def test_poll_shows_banner_after_someone_else_changes_the_trip(self):
+        self.client.force_login(self.participant)
+        page_version = self.version()
+        self.add.delete()  # the organizer rejects it in their own browser
+        response = self.poll(page_version)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.BANNER)
+        self.assertContains(response, f'href="{self.detail_url}"')  # Refresh
+        # It stops polling and keeps the old version, so the banner stays until refresh.
+        self.assertNotContains(response, "hx-get")
+        self.assertContains(response, f'data-version="{page_version}"')
+
+    def test_poll_is_for_members_only(self):
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.poll("old").status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.poll("old").status_code, 302)
+
+    def test_own_action_updates_version_without_banner(self):
+        self.client.force_login(self.organizer)
+        response = self.client.post(
+            self.approve_url(self.add), HTTP_X_TRIP_VERSION=self.version(), **HTMX
+        )
+        self.assertContains(response, "Approved: added")
+        self.assertContains(response, 'id="trip-watch"')
+        self.assertContains(response, 'hx-swap-oob="true"')
+        self.assertContains(response, f'data-version="{self.version()}"')  # the new one
+        self.assertNotContains(response, self.BANNER)
+
+    def test_action_on_out_of_date_page_shows_banner(self):
+        page_version = self.version()
+        self.remove.delete()  # someone else changed the trip meanwhile
+        self.client.force_login(self.organizer)
+        response = self.client.post(
+            self.approve_url(self.add), HTTP_X_TRIP_VERSION=page_version, **HTMX
+        )
+        self.assertContains(response, "Approved: added")  # the action still happens
+        self.assertContains(response, self.BANNER)
+
+    def test_every_live_action_returns_the_watcher(self):
+        self.client.force_login(self.participant)
+        current = self.version()
+        withdraw = self.client.post(
+            reverse("proposal_withdraw", args=[self.trip.pk, self.remove.pk]),
+            HTTP_X_TRIP_VERSION=current,
+            **HTMX,
+        )
+        current = self.version()
+        suggest = self.client.post(
+            reverse("propose_add", args=[self.trip.pk]),
+            {"title": "Fado", "date": "2027-06-11"},
+            HTTP_X_TRIP_VERSION=current,
+            **HTMX,
+        )
+        current = self.version()
+        respond = self.client.post(
+            reverse("trip_respond", args=[self.trip.pk]),
+            {"rsvp": "yes"},
+            HTTP_X_TRIP_VERSION=current,
+            **HTMX,
+        )
+        for response in (withdraw, suggest, respond):
+            self.assertContains(response, 'id="trip-watch"', count=1)
+            self.assertNotContains(response, self.BANNER)
+
+    def test_normal_posts_and_errors_are_left_alone(self):
+        self.client.force_login(self.organizer)
+        response = self.client.post(self.approve_url(self.add))  # no htmx
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.participant)
+        response = self.client.post(self.approve_url(self.edit), **HTMX)
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(b"trip-watch", response.content)
+
+
+class FailureNoticeTests(LiveUpdateTestBase):
+    def test_page_has_hidden_failure_notice_for_live_js(self):
+        self.client.force_login(self.participant)
+        response = self.client.get(self.detail_url)
+        self.assertContains(response, 'id="live-error"')
+        self.assertContains(response, 'role="alert" hidden')
