@@ -192,17 +192,7 @@ ALREADY_HANDLED = (
 def trip_detail(request, pk):
     trip = _get_member_trip(request, pk)
     is_organizer = trip.is_organizer(request.user)
-    memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
-    my_membership = next(m for m in memberships if m.user_id == request.user.pk)
-    context = {
-        **_itinerary_context(request, trip),
-        "memberships": memberships,
-        "my_membership": my_membership,
-        "my_available_days": my_membership.availability.filter(
-            date__in=trip.days(), is_available=True
-        ).count(),
-        "availability": _availability_by_day(trip, memberships),
-    }
+    context = {**_itinerary_context(request, trip), **_response_context(request, trip)}
     if not is_organizer:
         context["suggest_form"] = _suggest_form(trip)
     if is_organizer:
@@ -217,6 +207,41 @@ def trip_detail(request, pk):
     return render(request, "trips/detail.html", context)
 
 
+def _response_context(request, trip, form=None):
+    """What the trip page's response sidebar needs (templates/trips/_response_panel.html):
+    the member's own answer and its form, who's going, and which days work.
+
+    `form` is a submitted form with errors to show again; otherwise a fresh one. The form
+    starts open for invitees who haven't answered yet, and whenever it has errors.
+    """
+    memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
+    my_membership = next(m for m in memberships if m.user_id == request.user.pk)
+    if form is None:
+        form = RespondForm(membership=my_membership)
+    pending = my_membership.rsvp == Membership.Rsvp.PENDING and not my_membership.is_organizer
+    return {
+        "trip": trip,
+        "is_organizer": trip.is_organizer(request.user),
+        "memberships": memberships,
+        "my_membership": my_membership,
+        "my_available_days": my_membership.availability.filter(
+            date__in=trip.days(), is_available=True
+        ).count(),
+        "availability": _availability_by_day(trip, memberships),
+        "respond_form": form,
+        "response_open": pending or form.is_bound,
+    }
+
+
+def _response_panel_response(request, trip, form=None):
+    """htmx answer for the response form: the refreshed sidebar sections, plus the invite
+    banner (swapped in where it already is) so it disappears once the person has answered."""
+    context = {**_response_context(request, trip, form), "show_messages": True}
+    html = render_to_string("trips/_response_panel.html", context, request=request)
+    html += render_to_string("trips/_invite_banner.html", {**context, "oob": True}, request=request)
+    return HttpResponse(html)
+
+
 @login_required
 def trip_respond(request, pk):
     """The signed-in member's own RSVP and availability (#16).
@@ -227,10 +252,16 @@ def trip_respond(request, pk):
     trip = _get_member_trip(request, pk)
     membership = get_object_or_404(Membership, trip=trip, user=request.user)
     form = RespondForm(request.POST if request.method == "POST" else None, membership=membership)
+    htmx = request.method == "POST" and _is_htmx(request)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Your response is saved. You can change it any time.")
+        if htmx:
+            return _response_panel_response(request, trip)
         return redirect("trip_detail", pk=trip.pk)
+    if htmx:
+        # Show the errors in the sidebar form, keeping what the person picked and typed.
+        return _response_panel_response(request, trip, form)
     return render(
         request, "trips/respond.html", {"trip": trip, "form": form, "membership": membership}
     )

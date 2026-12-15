@@ -1,0 +1,12 @@
+{% load friend_tags %}{% comment %}
+"You're invited" banner at the top of the trip page, for members who haven't answered yet.
+Always rendered as a wrapper so htmx can swap it out (with `oob`) once they respond (#21).
+{% endcomment %}
+<div id="invite-banner"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if not is_organizer and my_membership.rsvp == "pending" %}
+<div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>{{ trip.organizer|traveler_name }} invited you. Let the group know if you're coming and which days work.</span>
+  <a class="btn btn-primary btn-sm" href="#your-response">Respond to invite</a>
+</div>
+{% endif %}
+</div>

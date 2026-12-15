@@ -6,8 +6,9 @@ with only the itinerary section (templates/trips/_itinerary.html) instead of a r
 
 from django.urls import reverse
 
-from trips.models import ItineraryItem
+from trips.models import ItineraryItem, Membership
 from trips.tests.test_itinerary_approvals import ApprovalTestBase
+from trips.tests.test_trip_respond import RespondTestCase, day_field
 
 Status = ItineraryItem.Status
 HTMX = {"HTTP_HX_REQUEST": "true"}
@@ -257,3 +258,105 @@ class SuggestFormLiveTests(LiveUpdateTestBase):
             response = self.client.post(self.add_url, self.suggestion(), **HTMX)
             self.assertEqual(response.status_code, status)
         self.assertFalse(ItineraryItem.objects.filter(title="Pastéis de Belém").exists())
+
+
+class RespondLiveTests(RespondTestCase):
+    """Step 5: RSVP and availability from the trip page's sidebar."""
+
+    def post_htmx(self, rsvp="yes", condition="", days=None):
+        data = {"rsvp": rsvp, "rsvp_condition": condition}
+        for day, answer in (days or {}).items():
+            data[day_field(day)] = answer
+        return self.client.post(self.url, data, **HTMX)
+
+    def test_pending_invitee_sees_the_form_open_on_the_trip_page(self):
+        self.client.force_login(self.invitee)
+        response = self.client.get(self.detail)
+        self.assertContains(response, 'id="trip-response" hx-target="this"')
+        self.assertContains(response, f'action="{self.url}" hx-post="{self.url}"')
+        self.assertContains(response, 'id="respond-panel" class="collapse show"')
+        self.assertContains(response, 'id="invite-banner"')
+
+    def test_after_answering_the_form_starts_closed_with_a_change_button(self):
+        self.client.force_login(self.invitee)
+        self.respond("yes")
+        response = self.client.get(self.detail)
+        self.assertContains(response, 'id="respond-panel" class="collapse"')
+        self.assertContains(response, f'href="{self.url}" data-bs-toggle="collapse"')
+        self.assertContains(response, "Change my response")
+        self.assertNotContains(response, "Olive invited you.")
+
+    def test_rsvp_with_htmx_updates_sidebar_sections_and_removes_banner(self):
+        self.client.force_login(self.invitee)
+        response = self.post_htmx(
+            "yes", days={self.days[0]: "yes", self.days[1]: "no", self.days[2]: "yes"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "trips/_response_panel.html")
+        self.assertTemplateNotUsed(response, "base.html")
+        self.inv_m.refresh_from_db()
+        self.assertEqual(self.inv_m.rsvp, Membership.Rsvp.YES)
+        self.assertEqual(self.answers(self.inv_m)[self.days[1]], False)
+        self.assertContains(response, "Your response is saved.")
+        # "Your response", "Who's going" and "Which days work" all come back updated.
+        self.assertContains(response, "You're available 2 of 3 days.")
+        self.assertContains(response, "Who's going")
+        self.assertContains(response, "Can make it: Ivy")
+        self.assertContains(response, "Can't: Ivy")
+        # The invite banner is swapped out (empty) alongside.
+        self.assertContains(response, '<div id="invite-banner" hx-swap-oob="true">')
+        self.assertNotContains(response, "Olive invited you.")
+        # The form closes again after saving.
+        self.assertContains(response, 'id="respond-panel" class="collapse"')
+
+    def test_maybe_without_condition_shows_error_and_keeps_choices(self):
+        self.client.force_login(self.invitee)
+        response = self.post_htmx("maybe", "", days={self.days[0]: "no"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Say what your Maybe depends on")
+        # What they picked is still picked, and the form stays open.
+        self.assertContains(response, 'id="rsvp-maybe" value="maybe" checked')
+        self.assertContains(response, f'id="{day_field(self.days[0])}-no" value="no" checked')
+        self.assertContains(response, 'id="respond-panel" class="collapse show"')
+        self.inv_m.refresh_from_db()
+        self.assertEqual(self.inv_m.rsvp, Membership.Rsvp.PENDING)
+        self.assertFalse(self.answers(self.inv_m))
+        # The banner stays, since they still haven't answered.
+        self.assertContains(response, "Olive invited you.")
+
+    def test_maybe_condition_text_is_kept_on_another_error(self):
+        self.client.force_login(self.invitee)
+        data = {"rsvp": "maybe", "rsvp_condition": "If flights are cheap"}
+        data[day_field(self.days[0])] = "perhaps"  # not a real choice
+        response = self.client.post(self.url, data, **HTMX)
+        self.assertContains(response, "Pick Available or Not available.")
+        self.assertContains(response, 'value="If flights are cheap"')
+
+    def test_organizer_marks_availability_with_htmx(self):
+        self.client.force_login(self.organizer)
+        page = self.client.get(self.detail)
+        self.assertContains(page, "Mark my availability")
+        self.assertNotContains(page, 'name="rsvp"')
+        response = self.client.post(self.url, {day_field(self.days[0]): "no"}, **HTMX)
+        self.assertContains(response, "Your response is saved.")
+        self.assertEqual(self.answers(self.org_m), {self.days[0]: False})
+        self.assertContains(response, "Can't: Olive")
+
+    def test_without_htmx_respond_still_redirects(self):
+        self.client.force_login(self.invitee)
+        response = self.respond("no")
+        self.assertRedirects(response, self.detail)
+        self.inv_m.refresh_from_db()
+        self.assertEqual(self.inv_m.rsvp, Membership.Rsvp.NO)
+
+    def test_outsider_cannot_respond_with_htmx(self):
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.post_htmx("yes").status_code, 404)
+        self.assertFalse(Membership.objects.filter(user=self.outsider).exists())
+
+    def test_answer_only_changes_your_own_membership(self):
+        self.client.force_login(self.invitee)
+        self.post_htmx("no", days={self.days[0]: "no"})
+        self.other_m.refresh_from_db()
+        self.assertEqual(self.other_m.rsvp, Membership.Rsvp.PENDING)
+        self.assertFalse(self.answers(self.other_m))
