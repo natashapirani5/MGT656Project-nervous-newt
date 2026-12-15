@@ -113,7 +113,8 @@ live updates with htmx. Each section is filled in when the item ships.
     says the change wasn't saved and offers Refresh (`static/js/live.js`). The background
     check stays silent when it fails (e.g. while the free Render server wakes up).
   - If the person's login expired, their next click goes to the login page and returns to
-    the trip afterwards, instead of pasting the login page into the trip page.
+    the trip afterwards, instead of pasting the login page into the trip page. The
+    background check never navigates away, so anything half-typed is kept.
   - Double clicks: each button is disabled while its request is in flight
     (`hx-disabled-elt`).
 - **Known limits (deliberate):** updates are not pushed instantly to other people's
@@ -121,6 +122,10 @@ live updates with htmx. Each section is filled in when the item ships.
   need WebSockets (Django Channels plus Redis), which is out of proportion for a trip
   planner on a free hosting plan. The organizer's own add/edit/remove pages and the AI
   button still use normal page loads.
+  A suggestion id that never existed (only reachable by typing a URL by hand) gets the same
+  "already approved, rejected, or withdrawn" message as one that was handled: rejected and
+  withdrawn suggestions are deleted, so the two can't be told apart. Nothing changes either
+  way, and ids from other trips still get Not Found.
 - **Files:** `trips/views.py` (`_is_htmx`, `_itinerary_context`, `_itinerary_response`,
   `_response_context`, `propose_add`, `trip_respond`, `proposal_*`, `trip_version`),
   `trips/live.py`, `static/js/live.js`, `templates/trips/_itinerary.html`,

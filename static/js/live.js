@@ -21,12 +21,14 @@
 
   // A signed-out person's click comes back as the login page: go there instead of
   // pasting it into the trip page, and come back to this page after signing in.
+  // The background check never navigates away, so nothing half-typed is lost; it just
+  // ignores the answer, and the person's next click takes them to the login page.
   document.addEventListener("htmx:beforeSwap", function (event) {
     var url = event.detail.xhr.responseURL || "";
-    if (new URL(url, location.href).pathname === "/login/") {
-      event.detail.shouldSwap = false;
-      location.href = "/login/?next=" + encodeURIComponent(location.pathname);
-    }
+    if (new URL(url, location.href).pathname !== "/login/") return;
+    event.detail.shouldSwap = false;
+    if (isWatcher(event)) return;
+    location.href = "/login/?next=" + encodeURIComponent(location.pathname);
   });
 
   document.addEventListener("htmx:responseError", function (event) {
