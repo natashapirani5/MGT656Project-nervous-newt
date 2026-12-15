@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -202,6 +203,8 @@ def trip_detail(request, pk):
         ).count(),
         "availability": _availability_by_day(trip, memberships),
     }
+    if not is_organizer:
+        context["suggest_form"] = _suggest_form(trip)
     if is_organizer:
         context["ai_usage"] = ai.daily_usage(request.user)
         context["ai_needs_dates"] = not (trip.start_date and trip.end_date)
@@ -333,10 +336,31 @@ def item_delete(request, pk, item_pk):
     return render(request, "trips/item_confirm_delete.html", {"trip": trip, "item": item})
 
 
+def _suggest_form(trip, data=None):
+    """The trip page's inline "Suggest an item" form. Its own ids (suggest_title, ...) keep
+    it from clashing with other forms on the page; field names match the separate page."""
+    return ItineraryItemForm(data, trip=trip, auto_id="suggest_%s")
+
+
+def _suggest_form_response(request, trip, form, refresh_itinerary=False):
+    """htmx answer for the inline suggestion form: the form itself (with errors, or empty with
+    a confirmation), plus optionally the refreshed itinerary, swapped in alongside it."""
+    context = {"trip": trip, "suggest_form": form, "suggest_open": True}
+    html = render_to_string("trips/_suggest_form.html", context, request=request)
+    if refresh_itinerary:
+        itinerary = {**_itinerary_context(request, trip), "oob": True}
+        html += render_to_string("trips/_itinerary.html", itinerary, request=request)
+    return HttpResponse(html)
+
+
 @login_required
 def propose_add(request, pk):
     trip = _get_participant_trip(request, pk)
-    form = ItineraryItemForm(request.POST or None, trip=trip)
+    htmx = request.method == "POST" and _is_htmx(request)
+    if htmx:
+        form = _suggest_form(trip, request.POST)
+    else:
+        form = ItineraryItemForm(request.POST or None, trip=trip)
     if request.method == "POST" and form.is_valid():
         proposal = form.save(commit=False)
         proposal.trip = trip
@@ -347,7 +371,14 @@ def propose_add(request, pk):
         messages.success(
             request, f"Suggested “{proposal.title}”. The organizer will approve or reject it."
         )
+        if htmx:
+            # An empty form with the confirmation, ready for the next idea.
+            return _suggest_form_response(
+                request, trip, _suggest_form(trip), refresh_itinerary=True
+            )
         return redirect("trip_detail", pk=trip.pk)
+    if htmx:
+        return _suggest_form_response(request, trip, form)
     return render(
         request,
         "trips/item_form.html",

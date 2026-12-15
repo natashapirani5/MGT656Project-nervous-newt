@@ -167,3 +167,93 @@ class LivePermissionTests(LiveUpdateTestBase):
         self.assertIn(reverse("login"), response["Location"])
         self.add.refresh_from_db()
         self.assertEqual(self.add.status, Status.PROPOSED)
+
+
+class SuggestFormLiveTests(LiveUpdateTestBase):
+    """Step 4: participants suggest an item from a form on the trip page."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_url = reverse("propose_add", args=[self.trip.pk])
+
+    def suggestion(self, **overrides):
+        data = {
+            "title": "Pastéis de Belém",
+            "date": "2027-06-11",
+            "time": "15:00",
+            "location": "Belém",
+            "notes": "Get there early",
+        }
+        data.update(overrides)
+        return data
+
+    def test_participant_sees_the_form_on_the_trip_page(self):
+        self.client.force_login(self.participant)
+        response = self.client.get(self.detail_url)
+        self.assertContains(response, 'id="suggest-panel"')
+        self.assertContains(response, f'hx-post="{self.add_url}"')
+        self.assertContains(response, 'id="suggest_title"')
+        # The button still links to the separate page, for when JavaScript is off.
+        self.assertContains(response, f'href="{self.add_url}" data-bs-toggle="collapse"')
+        # Date picker limited to the trip's dates.
+        self.assertContains(response, 'min="2027-06-10"')
+
+    def test_organizer_does_not_get_the_suggest_form(self):
+        self.client.force_login(self.organizer)
+        response = self.client.get(self.detail_url)
+        self.assertNotContains(response, 'id="suggest-panel"')
+
+    def test_suggesting_with_htmx_returns_empty_form_and_refreshed_itinerary(self):
+        self.client.force_login(self.participant)
+        response = self.client.post(self.add_url, self.suggestion(), **HTMX)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "trips/_suggest_form.html")
+        self.assertTemplateNotUsed(response, "base.html")
+        proposal = ItineraryItem.objects.get(title="Pastéis de Belém")
+        self.assertEqual(proposal.status, Status.PROPOSED)
+        self.assertEqual(proposal.proposed_by, self.participant)
+        self.assertContains(response, "Suggested “Pastéis de Belém”.")
+        # The itinerary comes along, marked for htmx to swap in where it already is.
+        self.assertContains(response, 'id="itinerary"', count=1)
+        self.assertContains(response, 'hx-swap-oob="true"')
+        self.assertContains(response, "<strong>Pastéis de Belém</strong>")
+        # The form is empty again, ready for another idea.
+        self.assertNotContains(response, 'value="Pastéis de Belém"')
+        # The confirmation is shown once, in the form, not again in the itinerary.
+        self.assertContains(response, "Suggested “Pastéis de Belém”.", count=1)
+
+    def test_missing_title_shows_error_and_keeps_what_was_typed(self):
+        self.client.force_login(self.participant)
+        response = self.client.post(self.add_url, self.suggestion(title=""), **HTMX)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Please enter a title.")
+        self.assertContains(response, 'value="Belém"')
+        self.assertContains(response, "Get there early")
+        self.assertContains(response, 'value="2027-06-11"')
+        # Only the form comes back; the itinerary is left alone.
+        self.assertNotContains(response, 'id="itinerary"')
+        self.assertFalse(ItineraryItem.objects.filter(location="Belém").exists())
+
+    def test_date_outside_trip_shows_error_in_the_form(self):
+        self.client.force_login(self.participant)
+        response = self.client.post(self.add_url, self.suggestion(date="2027-07-01"), **HTMX)
+        self.assertContains(response, "Pick a date between Jun 10 and Jun 13, 2027")
+        self.assertContains(response, 'value="Pastéis de Belém"')
+        self.assertFalse(ItineraryItem.objects.filter(title="Pastéis de Belém").exists())
+
+    def test_without_htmx_the_separate_page_still_works(self):
+        self.client.force_login(self.participant)
+        response = self.client.post(self.add_url, self.suggestion())
+        self.assertRedirects(response, self.detail_url)
+        self.assertTrue(ItineraryItem.objects.filter(title="Pastéis de Belém").exists())
+        response = self.client.post(self.add_url, self.suggestion(title=""))
+        self.assertTemplateUsed(response, "trips/item_form.html")
+        self.assertContains(response, "Please enter a title.")
+        self.assertContains(response, 'value="Belém"')
+
+    def test_organizer_and_outsider_cannot_suggest_with_htmx(self):
+        for user, status in ((self.organizer, 403), (self.outsider, 404)):
+            self.client.force_login(user)
+            response = self.client.post(self.add_url, self.suggestion(), **HTMX)
+            self.assertEqual(response.status_code, status)
+        self.assertFalse(ItineraryItem.objects.filter(title="Pastéis de Belém").exists())

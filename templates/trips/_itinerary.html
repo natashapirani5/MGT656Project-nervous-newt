@@ -2,9 +2,10 @@
 The itinerary section of the trip page (#21). Buttons inside it post with htmx and the
 server answers with this same section, which replaces it in place; with JavaScript off
 they are ordinary forms and the whole page reloads. Expects the context built by
-trips.views._itinerary_context.
+trips.views._itinerary_context. With `oob`, htmx swaps it in alongside another
+response (used after a suggestion is sent from the form above it).
 {% endcomment %}
-<div id="itinerary" hx-target="this" hx-swap="outerHTML">
+<div id="itinerary" hx-target="this" hx-swap="outerHTML"{% if oob %} hx-swap-oob="true"{% endif %}>
 {% if show_messages %}{% include "_messages.html" %}{% endif %}
 {% if is_organizer and pending_count %}
 <div class="alert alert-warning py-2">

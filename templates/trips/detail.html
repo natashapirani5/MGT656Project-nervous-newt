@@ -28,8 +28,10 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
       <h2 class="h4 mb-0">Itinerary</h2>
       {% if is_organizer %}<a class="btn btn-primary btn-sm" href="{% url 'item_add' trip.pk %}">Add item</a>
-      {% else %}<a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}">Suggest an item</a>{% endif %}
+      {% else %}{# With JavaScript on, Bootstrap opens the form below instead of following the link. #}
+      <a class="btn btn-outline-primary btn-sm" href="{% url 'propose_add' trip.pk %}" data-bs-toggle="collapse" data-bs-target="#suggest-panel" aria-controls="suggest-panel" aria-expanded="false">Suggest an item</a>{% endif %}
     </div>
+    {% if not is_organizer %}{% include "trips/_suggest_form.html" %}{% endif %}
     {% if is_organizer %}
     <div class="card shadow-sm mb-3"><div class="card-body py-3 d-flex flex-wrap align-items-center gap-3">
       <span class="badge tp-ai-badge" aria-hidden="true">✨ AI</span>
