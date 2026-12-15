@@ -127,7 +127,7 @@ live updates with htmx. Each section is filled in when the item ships.
   `_suggest_form.html`, `_response_panel.html`, `_respond_fields.html`,
   `_invite_banner.html`, `_trip_watch.html`, `templates/_messages.html`,
   `trips/tests/test_live_updates.py`
-- **PRs:** #21's PR (see the issue)
+- **PRs:** [#57](https://github.com/natashapirani5/MGT656Project-nervous-newt/pull/57)
 - **See it working (staging):**
   1. Log in as the participant (`member@example.com`), open the Montreal trip, click
      **Suggest an item**, leave the title empty to see the error, then send one: it
