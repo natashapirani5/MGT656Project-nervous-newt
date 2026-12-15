@@ -139,9 +139,13 @@ def dashboard(request):
     return render(request, "trips/dashboard.html", {"trips": trips})
 
 
-@login_required
-def trip_detail(request, pk):
-    trip = _get_member_trip(request, pk)
+def _is_htmx(request):
+    """True when htmx sent the request, so it wants a piece of the page, not a whole page."""
+    return request.headers.get("HX-Request") == "true"
+
+
+def _itinerary_context(request, trip):
+    """What the itinerary section of the trip page needs (templates/trips/_itinerary.html)."""
     items = list(trip.itinerary_items.select_related("proposed_by__profile", "target"))
     # Change and removal proposals are shown under the item they're about, not as items.
     pending_by_target = {}
@@ -160,20 +164,43 @@ def trip_detail(request, pk):
         if item.kind == ItineraryItem.Kind.ADD:
             item.pending_changes = pending_by_target.get(item.pk, [])
             days.setdefault(item.date, []).append(item)
+    return {
+        "trip": trip,
+        "is_organizer": trip.is_organizer(request.user),
+        "pending_count": sum(1 for item in items if item.is_proposal),
+        "days": sorted(days.items()),
+    }
+
+
+def _itinerary_response(request, trip):
+    """After an itinerary action: htmx gets the refreshed itinerary section (with the
+    action's message inside it); a normal form post is sent back to the trip page."""
+    if _is_htmx(request):
+        context = {**_itinerary_context(request, trip), "show_messages": True}
+        return render(request, "trips/_itinerary.html", context)
+    return redirect("trip_detail", pk=trip.pk)
+
+
+ALREADY_HANDLED = (
+    "That suggestion was already approved, rejected, or withdrawn, so nothing changed. "
+    "The itinerary below is up to date."
+)
+
+
+@login_required
+def trip_detail(request, pk):
+    trip = _get_member_trip(request, pk)
     is_organizer = trip.is_organizer(request.user)
     memberships = list(trip.memberships.select_related("user__profile").order_by("pk"))
     my_membership = next(m for m in memberships if m.user_id == request.user.pk)
     context = {
-        "pending_count": sum(1 for item in items if item.is_proposal),
-        "trip": trip,
+        **_itinerary_context(request, trip),
         "memberships": memberships,
         "my_membership": my_membership,
         "my_available_days": my_membership.availability.filter(
             date__in=trip.days(), is_available=True
         ).count(),
         "availability": _availability_by_day(trip, memberships),
-        "days": sorted(days.items()),
-        "is_organizer": is_organizer,
     }
     if is_organizer:
         context["ai_usage"] = ai.daily_usage(request.user)
@@ -408,11 +435,17 @@ def propose_remove(request, pk, item_pk):
 
 
 def _get_pending_proposal(trip, item_pk):
-    return get_object_or_404(
-        ItineraryItem.objects.select_related("target"),
-        pk=item_pk,
-        trip=trip,
-        status=ItineraryItem.Status.PROPOSED,
+    """The trip's pending suggestion, or None if it's gone or no longer pending (someone else
+    approved, rejected, or withdrew it while this person's page was open).
+
+    An item that belongs to a different trip is still a 404, as before.
+    """
+    if ItineraryItem.objects.filter(pk=item_pk).exclude(trip=trip).exists():
+        raise Http404("Suggestion not found")
+    return (
+        ItineraryItem.objects.select_related("target")
+        .filter(pk=item_pk, trip=trip, status=ItineraryItem.Status.PROPOSED)
+        .first()
     )
 
 
@@ -443,6 +476,9 @@ def proposal_approve(request, pk, item_pk):
     """The organizer accepts a suggestion and it takes effect."""
     trip = _get_organizer_trip(request, pk, "approve suggestions")
     proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     Kind = ItineraryItem.Kind
 
     if proposal.kind != Kind.REMOVE and not trip.covers(proposal.date):
@@ -451,7 +487,7 @@ def proposal_approve(request, pk, item_pk):
             f"“{proposal.title}” is on {proposal.date:%b} {proposal.date.day}, outside the "
             "trip dates. Reject it, or change the trip dates first.",
         )
-        return redirect("trip_detail", pk=trip.pk)
+        return _itinerary_response(request, trip)
 
     with transaction.atomic():
         if proposal.kind == Kind.ADD:
@@ -472,7 +508,7 @@ def proposal_approve(request, pk, item_pk):
             # Deleting the item also deletes every proposal about it, including this one.
             proposal.target.delete()
             messages.success(request, f"Approved: removed “{title}” from the itinerary.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required
@@ -481,9 +517,12 @@ def proposal_reject(request, pk, item_pk):
     """The organizer turns down a suggestion; the itinerary stays as it is."""
     trip = _get_organizer_trip(request, pk, "reject suggestions")
     proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     proposal.delete()
     messages.info(request, "Suggestion rejected. The itinerary is unchanged.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required
@@ -491,14 +530,15 @@ def proposal_reject(request, pk, item_pk):
 def proposal_withdraw(request, pk, item_pk):
     """A participant takes back one of their own pending suggestions."""
     trip = _get_member_trip(request, pk)
-    proposal = get_object_or_404(
-        ItineraryItem, pk=item_pk, trip=trip, status=ItineraryItem.Status.PROPOSED
-    )
+    proposal = _get_pending_proposal(trip, item_pk)
+    if proposal is None:
+        messages.warning(request, ALREADY_HANDLED)
+        return _itinerary_response(request, trip)
     if proposal.proposed_by_id != request.user.id:
         raise PermissionDenied("You can only withdraw your own suggestions.")
     proposal.delete()
     messages.success(request, "Suggestion withdrawn.")
-    return redirect("trip_detail", pk=trip.pk)
+    return _itinerary_response(request, trip)
 
 
 @login_required

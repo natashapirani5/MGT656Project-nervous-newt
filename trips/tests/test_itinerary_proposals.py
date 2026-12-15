@@ -224,8 +224,10 @@ class WithdrawTests(ProposalTestBase):
         self.assertTrue(ItineraryItem.objects.filter(pk=proposal.pk).exists())
 
     def test_cannot_withdraw_an_approved_item(self):
+        # #21: a friendly "already handled" message instead of a Not Found page.
         self.client.force_login(self.organizer)
-        self.assertEqual(self.client.post(self.withdraw_url(self.item)).status_code, 404)
+        response = self.client.post(self.withdraw_url(self.item), follow=True)
+        self.assertContains(response, "already approved, rejected, or withdrawn")
         self.assert_itinerary_unchanged()
 
     def test_withdraw_needs_post(self):
