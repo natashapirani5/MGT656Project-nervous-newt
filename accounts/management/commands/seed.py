@@ -3,13 +3,16 @@
 Accounts (fake data, passwords used nowhere else):
   organizer: admin@example.com
   participant: member@example.com
-Passwords default to the values below; override with SEED_ORGANIZER_PASSWORD /
-SEED_PARTICIPANT_PASSWORD if you want different ones per environment.
+Passwords come from SEED_ORGANIZER_PASSWORD / SEED_PARTICIPANT_PASSWORD. Never commit real
+ones: set them in the Render dashboard per environment. If one is unset, the local-only
+password below is used when DEBUG is on; otherwise that account is locked (unusable
+password), so a deployed site never accepts a password that is in this public repo.
 """
 
 import datetime
 import os
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -21,8 +24,8 @@ from trips.models import Availability, ItineraryItem, Membership, Trip
 
 ORGANIZER_EMAIL = "admin@example.com"
 PARTICIPANT_EMAIL = "member@example.com"
-DEFAULT_ORGANIZER_PASSWORD = "Grader-Organizer-656"
-DEFAULT_PARTICIPANT_PASSWORD = "Grader-Member-656"
+# Local development only (DEBUG on). Never accepted on staging or production.
+LOCAL_DEV_PASSWORD = "local-dev-only-password"
 SEED_TRIP_DESTINATION = "Montreal, Canada"
 # A second trip, organized by a demo traveler, where the grader participant hasn't replied
 # yet, so the dashboard (#18) shows a "Respond to invite" card right away.
@@ -80,13 +83,24 @@ def create_if_missing(model, lookup, values):
     return row or model.objects.create(**lookup, **values)
 
 
+def seed_password(env_var):
+    """The password for a grader account, or None to lock it (see the module docstring)."""
+    password = os.environ.get(env_var, "").strip()
+    if password:
+        return password
+    return LOCAL_DEV_PASSWORD if settings.DEBUG else None
+
+
 def upsert_user(email, password, name, profile_fields, is_staff=False):
     user, _ = User.objects.get_or_create(username=email, defaults={"email": email})
     user.email = email
     user.first_name = name
     user.is_staff = is_staff
     user.is_superuser = is_staff
-    user.set_password(password)
+    if password:
+        user.set_password(password)
+    else:
+        user.set_unusable_password()
     user.save()
     Profile.objects.update_or_create(user=user, defaults={"display_name": name, **profile_fields})
     return user
@@ -99,7 +113,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         organizer = upsert_user(
             ORGANIZER_EMAIL,
-            os.environ.get("SEED_ORGANIZER_PASSWORD", DEFAULT_ORGANIZER_PASSWORD),
+            seed_password("SEED_ORGANIZER_PASSWORD"),
             "Olive Organizer",
             {
                 "home_city": "New Haven, CT",
@@ -111,7 +125,7 @@ class Command(BaseCommand):
         )
         participant = upsert_user(
             PARTICIPANT_EMAIL,
-            os.environ.get("SEED_PARTICIPANT_PASSWORD", DEFAULT_PARTICIPANT_PASSWORD),
+            seed_password("SEED_PARTICIPANT_PASSWORD"),
             "Max Member",
             {
                 "home_city": "Boston, MA",

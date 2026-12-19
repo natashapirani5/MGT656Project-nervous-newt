@@ -13,7 +13,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 cp .env.example .env   # optional; without DATABASE_URL, local dev uses SQLite
 uv run python manage.py migrate
-uv run python manage.py seed
+DJANGO_DEBUG=1 uv run python manage.py seed   # grader passwords: SEED_*_PASSWORD, see .env.example
 DJANGO_DEBUG=1 uv run python manage.py runserver
 ```
 

@@ -1,8 +1,10 @@
+import os
 from io import StringIO
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Profile
@@ -136,17 +138,34 @@ class SeedCommandTests(TestCase):
         other = Trip.objects.filter(destination=seeded.destination).exclude(pk=seeded.pk).get()
         self.assertFalse(other.itinerary_items.exists())
 
-    def test_seeded_accounts_can_log_in(self):
+    @mock.patch.dict(
+        os.environ,
+        {"SEED_ORGANIZER_PASSWORD": "org-test-pw-1", "SEED_PARTICIPANT_PASSWORD": "mem-test-pw-1"},
+    )
+    def test_seeded_accounts_log_in_with_env_passwords(self):
+        from accounts.management.commands import seed
+
+        call_command("seed", stdout=StringIO())
+        self.assertTrue(self.client.login(username=seed.ORGANIZER_EMAIL, password="org-test-pw-1"))
+        self.assertTrue(
+            self.client.login(username=seed.PARTICIPANT_EMAIL, password="mem-test-pw-1")
+        )
+
+    @mock.patch.dict(os.environ, {"SEED_ORGANIZER_PASSWORD": "", "SEED_PARTICIPANT_PASSWORD": ""})
+    def test_without_env_passwords_deployed_accounts_are_locked(self):
+        from accounts.management.commands import seed
+
+        call_command("seed", stdout=StringIO())
+        for email in (seed.ORGANIZER_EMAIL, seed.PARTICIPANT_EMAIL):
+            self.assertFalse(User.objects.get(username=email).has_usable_password())
+            self.assertFalse(self.client.login(username=email, password=seed.LOCAL_DEV_PASSWORD))
+
+    @override_settings(DEBUG=True)
+    @mock.patch.dict(os.environ, {"SEED_ORGANIZER_PASSWORD": "", "SEED_PARTICIPANT_PASSWORD": ""})
+    def test_local_debug_uses_dev_password(self):
         from accounts.management.commands import seed
 
         call_command("seed", stdout=StringIO())
         self.assertTrue(
-            self.client.login(
-                username=seed.ORGANIZER_EMAIL, password=seed.DEFAULT_ORGANIZER_PASSWORD
-            )
-        )
-        self.assertTrue(
-            self.client.login(
-                username=seed.PARTICIPANT_EMAIL, password=seed.DEFAULT_PARTICIPANT_PASSWORD
-            )
+            self.client.login(username=seed.ORGANIZER_EMAIL, password=seed.LOCAL_DEV_PASSWORD)
         )
