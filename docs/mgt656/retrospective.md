@@ -1,9 +1,5 @@
 # Retrospective
 
-<!-- Facts drafted by Claude Code from our sprint reports, issues, PRs, and git history;
-the last bullet in each section is the team's own words. Review, trim to about half a
-page, and delete this comment before merging. -->
-
 ## What went well
 
 - **Getting organized early.** In Sprint 1 we stopped vibe coding the skeleton and set up
