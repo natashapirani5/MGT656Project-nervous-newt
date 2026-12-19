@@ -32,6 +32,11 @@ live updates with htmx. Each section is filled in when the item ships.
 - **Migrations and seed:** the start command runs `migrate` and `seed` before gunicorn on
   every deploy (Render's free plan has no pre-deploy step), so both environments are always
   migrated and seeded.
+- **Grader passwords:** `seed` reads them from `SEED_ORGANIZER_PASSWORD` and
+  `SEED_PARTICIPANT_PASSWORD`, set per service in Render's Environment tab (never committed).
+  Because the seed runs on every deploy, changing them there and redeploying is how to
+  rotate them. If one is unset on a deployed site, that grader account is locked
+  (unusable password); with `DJANGO_DEBUG=1` locally, a local-only password is used.
 - **See it working:** the "CI" check on any pull request
   ([Actions tab](https://github.com/natashapirani5/MGT656Project-nervous-newt/actions));
   after a merge to `main`, Render's Events tab shows a new staging deploy and no new
